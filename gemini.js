@@ -1,4 +1,4 @@
-// 구글 Gemini 연결. 키는 이 브라우저에만 저장되고, 요청은 브라우저에서 구글로 바로 간다.
+// 구글 Gemini 연결. 다른 회사 모델을 쓰려면 같은 모양(models, ask)의 파일을 만들고 LLM_PROVIDER에 그 이름을 넣는다.
 const BASE = 'https://generativelanguage.googleapis.com/v1beta/';
 const nap = ms => new Promise(r => setTimeout(r, ms));
 const ver = m => +(m.match(/gemini-([\d.]+)/)?.[1] ?? 0), lite = m => m.includes('-lite');
@@ -35,7 +35,7 @@ export const resetTime = () => new Date(resetAt()).toLocaleTimeString('ko-KR', {
 
 const rest = {}, busy = {}, nextAt = {}; // 모델별: 이 시각까지 쉬게 둠, 연속으로 붐빈 횟수, 분당 한도를 지키는 다음 시각
 /** 한 모델이 붐비거나 한도에 걸리면 곧바로 다음 모델로 넘어간다. 전부 막혔을 때만 기다린다. */
-export async function ask({ key, list }, prompt, { onWait, onLog, alive = () => true } = {}) {
+export async function ask({ key, list, safety }, prompt, { onWait, onLog, alive = () => true } = {}) {
   let last, broken = 0;
   for (let n = 0; n < 24; n++) {
     const model = list.reduce((a, b) => ((rest[b] ?? 0) < (rest[a] ?? 0) && (rest[a] ?? 0) > Date.now() ? b : a)), wait = Math.max(rest[model] ?? 0, 0) - Date.now();
@@ -45,7 +45,7 @@ export async function ask({ key, list }, prompt, { onWait, onLog, alive = () => 
     if (!alive()) throw { code: 'cancelled' };
     const from = Date.now(), log = e => onLog?.({ t: from, model, ms: Date.now() - from, ...(e ? { code: e.code, status: e.status, msg: e.msg } : { ok: 1 }) });
     try {
-      const j = await call(key, `models/${model}:generateContent`, { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json' } });
+      const j = await call(key, `models/${model}:generateContent`, { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json' }, ...(safety && { safetySettings: safety }) });
       const text = (j.candidates?.[0]?.content?.parts ?? []).filter(p => !p.thought).map(p => p.text ?? '').join('');
       if (!text) throw { code: 'refused', msg: j.promptFeedback?.blockReason ?? j.candidates?.[0]?.finishReason };
       const value = parse(text); busy[model] = 0; log(); return value;

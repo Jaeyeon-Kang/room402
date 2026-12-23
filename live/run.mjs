@@ -3,10 +3,12 @@
 import fs from 'node:fs';
 import { World } from '../engine.js';
 import { closeDay, decide } from '../agent.js';
-import * as gemini from '../gemini.js';
 
-const DIR = process.env.LIVE_DIR ?? 'data', KEY = process.env.GEMINI_API_KEY?.trim();
-const WORLD = 4;               // 올리면 첫날부터 새로 시작한다
+// AI 갈아 끼우기: LLM_PROVIDER(연결 파일 이름), LLM_MODELS(쉼표로 구분한 모델 순서), LLM_SAFETY(안전 필터 설정 JSON). 비워 두면 Gemini 기본값
+const { LLM_PROVIDER, LLM_MODELS, LLM_SAFETY } = process.env, llm = await import(`../${LLM_PROVIDER || 'gemini'}.js`), safety = LLM_SAFETY ? JSON.parse(LLM_SAFETY) : undefined;
+
+const DIR = process.env.LIVE_DIR ?? 'data', KEY = (process.env.LLM_API_KEY || process.env.GEMINI_API_KEY)?.trim();
+const WORLD = 5;               // 올리면 첫날부터 새로 시작한다
 const MIN = 60e3, AHEAD = 600 * MIN; // 깃헙 예약 실행은 몇 시간씩 밀리기도 해서, 끊기지 않게 이만큼 앞서 돌린다
 const LIMIT = 16 * MIN;        // 한 번 실행하는 최대 시간
 const say = t => console.log(new Date().toISOString().slice(11, 19), t);
@@ -38,8 +40,8 @@ W.onEvent = ev => {
   if (ev.line && ev.type !== 'mutter') talk.push([st.at, ev.day, ev.t, ev.who, ev.line, +(ev.type === 'message')]);
 };
 try {
-  const list = await gemini.models(KEY); if (!list.length) throw { code: 'no_model' };
-  const ask = (p, what) => gemini.ask({ key: KEY, list }, p, { onLog: c => { live.calls.push({ ...c, what }); if (!c.ok) say(`실패 ${c.code} ${c.status ?? ''} ${c.model} ${c.msg ?? ''}`); }, onWait: s => say(`모두 붐벼서 ${s}초 기다림`) });
+  const list = LLM_MODELS ? LLM_MODELS.split(',').map(m => m.trim()) : await llm.models(KEY); if (!list.length) throw { code: 'no_model' };
+  const ask = (p, what) => llm.ask({ key: KEY, list, safety }, p, { onLog: c => { live.calls.push({ ...c, what }); if (!c.ok) say(`실패 ${c.code} ${c.status ?? ''} ${c.model} ${c.msg ?? ''}`); }, onWait: s => say(`모두 붐벼서 ${s}초 기다림`) });
   if (st.at < Date.now()) st.at = Date.now(); // 비어 있던 시간은 건너뛰고 지금부터 잇는다
   while (st.at < Date.now() + AHEAD && Date.now() - began < LIMIT) {
     // 부탁이 실패하면 그 순간을 지어내지 않고, 다음 실행 때 같은 순간부터 다시 묻는다

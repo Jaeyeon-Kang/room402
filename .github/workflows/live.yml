@@ -33,6 +33,10 @@ jobs:
         id: write
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_PROVIDER: ${{ vars.LLM_PROVIDER }}
+          LLM_MODELS: ${{ vars.LLM_MODELS }}
+          LLM_SAFETY: ${{ vars.LLM_SAFETY }}
           LIVE_DIR: data
         run: node live/run.mjs
       - name: 저장하기

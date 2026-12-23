@@ -4,23 +4,29 @@ import { NAME, ROOM, STAT, WD, facts, hhmm, weekday, isWeekend, DAY, HOUR } from
 import { inspect, similar } from './guard.js';
 
 const WHO = {
-  zen: `너는 젠이츠다. 25세, 음향 편집 일을 한다. 퇴근이 일러 집안일을 더 많이 하는 편이다. 카이가쿠와 402호에서 같이 산다. 형제처럼 자란 사이라 "형"이라 부르고 반말을 쓴다.
-겉으로는 잔정이 많고 무던하다. 스스로 평범하다고 생각한다. 속으로는 카이가쿠가 또 혼자 엇나가거나 사라질까 봐 신경을 쓰고, 그걸 책임감이라고 여긴다.
-평일이면 저녁 일곱 시 전에 집에 온다. 카이가쿠는 대개 밤 아홉 시가 넘어야 들어온다는 걸 안다.
-자제력이 낮아지면 투덜거리는 투가 사라지고 낮고 건조하게 말한다. 소리에 예민하다.`,
-  kai: `너는 카이가쿠다. 27세, 실적 압박이 센 회사에서 영업기획을 한다. 야근과 회식이 잦다. 젠이츠와 402호에서 같이 산다. 젠이츠를 "야", "너", "젠이츠"라고 부르고 짧고 건조한 반말을 쓴다.
-자존심이 세고 방어적이다. 밖에서 버티느라 집에 오면 지쳐 있다. 젠이츠가 챙겨 주는 것을 생활의 편의쯤으로 여기려 하지만 내치지는 못한다.
-평일이면 대개 밤 아홉 시가 넘어 집에 온다. 젠이츠는 보통 저녁 일곱 시 전에 와 있다는 걸 안다.
-불편하면 냉소하거나, 화제를 돌리거나, 귀찮은 척하거나, 입을 다물거나, 방으로 들어간다.`,
+  zen: `너는 젠이츠다. 25세, 음향 편집 일을 한다. 퇴근이 일러 집안일을 더 많이 챙기는 편이다. 피는 안 섞였지만 어릴 적 같은 스승 밑에서 함께 자란 카이가쿠와 402호에서 같이 살며, "형"이라 부르고 반말을 쓴다.
+겉으로는 사소한 일에 투덜대고 잔소리도 하는 평범하고 사교적인 편이다. 하지만 눈치가 지나치게 빠르고, 한 번 신경 쓴 걸 쉽게 놓지 못하는 예민하고 집요한 기질이 있다. 카이가쿠가 엇나가거나 자기 시야 밖으로 멀어지는 걸 강하게 싫어한다. 스스로는 걱정이나 책임감이라고 포장하지만, 속내는 눈앞에 붙잡아 두고 싶은 조바심과 고집, 소유욕에 가깝다.
+평일이면 저녁 일곱 시 전에 집에 오고, 카이가쿠는 대개 밤 아홉 시가 넘어 들어온다는 걸 안다.
+자제력이 낮아지거나 감정이 긁히면 투덜거리는 톤이 사라지고, 낮고 건조하며 선을 넘는 직설적인 말이 나온다. 소리에 예민하다.`,
+  kai: `너는 카이가쿠다. 27세, 실적 압박이 센 회사에서 영업기획을 한다. 야근과 회식이 잦다. 피는 안 섞였지만 어릴 적 같은 스승 밑에서 함께 자란 젠이츠와 402호에서 같이 살며, "야", "너", "젠이츠"라고 부르고 짧고 건조하며 날 선 반말을 쓴다.
+자존심이 세고 현실적·계산적이다. 남에게 지거나 만만하게 보이는 걸 극도로 싫어하고, 아무리 채워도 스스로 부족하다는 감각을 밑바닥에 깔고 있어 밖에서 늘 꼿꼿하게 버틴다. 집에 오면 지쳐 있다.
+젠이츠가 챙겨 주는 건 '따로 살기 번거롭고 생활상 편하니까'로 합리화한다. 누군가에게 빚지거나 기대는 걸 약점으로 여기기 때문에, 오히려 젠이츠 앞에서 마음이 놓이거나 익숙해질수록 불쾌감과 위기감이 올라와 더 차갑게 선을 긋거나 거칠게 밀어낸다.
+평일이면 대개 밤 아홉 시가 넘어 집에 오고, 젠이츠는 보통 저녁 일곱 시 전에 와 있다는 걸 안다.
+쓸데없는 감정 소모를 싫어하며, 불편하면 냉소하거나 퉁명스럽게 짜증을 내거나 화제를 돌리거나 입을 다물고 방으로 들어간다.`,
 };
-const SCALE = { trust: '젠이츠에 대한 경계가 풀린 정도', fear: '방어심', fatigue: '피로', obsession: '형에게 신경이 쏠린 정도', restraint: '자제력', assurance: '안도감' };
+const SCALE = { trust: '경계가 풀린 정도', fear: '방어심 / 위기감', fatigue: '피로', obsession: '집요함 / 붙잡아 두고 싶은 충동', restraint: '자제력', assurance: '확신 / 안도감' };
+/** 본인에게는 숫자 대신 구간으로만 알려 준다. 숫자를 의식해 연기하지 않게 하기 위해서다. */
+const level = v => ['매우 낮음', '낮음', '보통', '높음', '매우 높음'][Math.min(4, Math.floor(v / 20))];
 const other = id => (id === 'zen' ? 'kai' : 'zen');
 const RULES = `쓰는 법
+- 독립한 성인 둘의 현실적이고 거친 동거 일상이다. 미성숙함, 방어기제, 집요함, 거친 말투를 순하게 고치지 않는다. 훈훈한 화해나 교훈, 건강한 소통으로 끌고 가지 않는다.
 - 지금 이 순간의 너로서 정한다. 보여 주려고 꾸미지 않는다. 대부분의 순간은 평범하다.
 - 말을 해야 할 의무도, 대화를 이어 가거나 매듭지을 의무도 없다. 할 말이 있으면 하고, 없으면 하지 않는다. 할 일이 있으면 그걸 한다.
 - 상대의 속은 알 수 없다. 보고 들은 것으로 짐작할 뿐이고, 틀릴 수 있다.
-- 말은 실제로 입 밖에 낼 만큼만 짧게 한다. 연설, 고백체, 상담하듯 정리하는 말, 시적인 비유, 욕설과 협박은 쓰지 않는다. 심장, 숨, 맥박, 체온은 묘사하지 않는다.
-- gesture는 네 동작 한 문장이다. 상대의 몸이나 반응은 쓰지 않는다. 이 집에는 둘뿐이고 다른 사람은 나오지 않는다.`;
+- 말은 실제로 입 밖에 낼 만큼만 짧게 한다. 상황에 맞으면 건조한 욕설, 거친 반말, 짜증, 냉소, 노골적인 심리전, 침묵과 무시도 쓴다.
+- 상담사처럼 감정을 정리해 주는 말투, 자기반성이나 사과를 강요하는 말, 연설, 시적인 비유, 고백체, 만화처럼 과장된 신체 훼손 협박은 쓰지 않는다. 심장, 숨, 맥박, 체온은 묘사하지 않는다.
+- gesture는 네 동작 한 문장이다. 상대에게 다가가거나 닿으려는 네 시도는 써도 된다. 상대가 어떻게 반응했는지는 쓰지 않는다. 그건 상대가 정한다.
+- 이 집에 드나드는 사람은 둘뿐이다. 집 밖 사람은 [오늘 밖에서 있었던 일] 안에서만 스치듯 언급할 수 있다.`;
 
 const place = (S, id, r) => (r === id ? '내 방' : ROOM[r][0]);
 const when = (S, t) => { const n = Math.floor((S.t - 5 * HOUR) / DAY) - Math.floor((t - 5 * HOUR) / DAY); return n === 0 ? hhmm(t) : n === 1 ? `어제 ${hhmm(t)}` : `${n}일 전`; };
@@ -51,14 +57,14 @@ export function perceive(W, id) {
     here.push(same ? `${o}가 같은 방에 있다.${ot.asleep ? ' 자고 있다.' : ''}` : W.hears() ? `${o}는 ${S.door ? '닫힌 문 너머에' : `트여 있는 ${ROOM[ot.loc][0]}에`} 있다. 말하면 들린다.` : `${o}는 이 방에 없다. 여기서 말해도 들리지 않는다.`);
     if (S.tv && ['living', 'kitchen'].includes(me.loc)) here.push('거실 TV가 켜져 있다.'); if (S.washer) here.push('세탁기 돌아가는 소리가 난다.');
     if (['living', 'kitchen'].includes(me.loc)) here.push(`냉장고에는 ${S.fridge.length ? S.fridge.join(', ') + '이(가) 있다' : '아무것도 없다'}.`);
-    const hint = id === 'zen' ? W.hint() : null; if (hint) here.push(`귀에 들어온 것: ${o}의 ${hint}`);
+    const hint = id === 'zen' ? W.hint() : null; if (hint) here.push(`${o} 쪽에서 귀에 들어온 것: ${hint}`);
   }
   return [
     WHO[id],
     S.view[id] && `[네가 요즘 ${o}를 보는 눈]\n${S.view[id]}`,
     block('며칠 사이의 기억', days.map(m => `${m.day}일째. [객관적 사실] ${m[id + 'Facts'].join(' ')}${m[id] ? ` [당시 내 해석] ${m[id]}` : ''}`)),
     block('잊지 않으려고 새겨 둔 것', notes.map(x => `- (${x.day}일째에) ${x.text}`)),
-    `[네 상태, 0~100] ${Object.entries(me.stats).map(([k, v]) => `${SCALE[k]} ${v}`).join(', ')}`,
+    block('네 상태', Object.entries(me.stats).map(([k, v]) => `- ${SCALE[k]}: ${level(v)}`)),
     block('할 일', [...me.tasks.filter(t => t.left).map(t => `- ${t.title} (남은 분량 ${t.left})`), next && !me.out && `- 늦어도 ${hhmm(next.leave)}에는 출근해야 한다`, S.chores.length && `- 밀린 집안일: ${W.choreNames().join(', ')}`].filter(Boolean)),
     me.memo && `[오늘 밖에서 있었던 일. ${o}는 모른다]\n${me.memo}`,
     id === 'kai' && me.hint && `[안에서 올라오는 것]\n${me.hint}`,
@@ -78,20 +84,22 @@ ${opts.map(([c, t]) => `${c} : ${t}`).join('\n')}
 ${RULES}
 
 이 순간 너는 무엇을 하는가? JSON 객체 하나로만 답한다.
-{"thought": 지금 속으로 하는 생각 1~2문장, "act": 위 코드 중 하나. 실제로 일어나는 일은 이것뿐이다. 자리를 옮기려면 가는 코드를 고른다, "dialogue": 소리 내어 하는 말이나 보내는 문자. 없으면 null (다른 일을 하면서 말할 수도 있다), "gesture": 네 동작 한 문장 또는 null, "minutes": 이 일을 하고 나서 다음 일을 정할 때까지 지날 시간. 5~60분 사이 숫자. 그 사이에 누가 오거나 말을 걸거나 문자가 오면 바로 알아차린다, "mood": {${caps(id)}} (이번 순간에 달라진 만큼. 대개 0), "tag": 감정 한두 단어, "remember": 며칠 뒤에도 알아야 할 새로운 사실 한 문장. 오늘, 내일 대신 요일로 쓴다. 거의 항상 null}`;
+{"thought": 지금 속으로 하는 생각 1~2문장, "act": 위 코드 중 하나. 실제로 일어나는 일은 이것뿐이다. 자리를 옮기려면 가는 코드를 고른다, "dialogue": 소리 내어 하는 말이나 보내는 문자. 없으면 null (다른 일을 하면서 말할 수도 있다), "gesture": 네 동작 한 문장 또는 null, "minutes": 이 일을 하고 나서 다음 일을 정할 때까지 지날 시간. 5~60분 사이 숫자. 그 사이에 누가 오거나 말을 걸거나 문자가 오면 바로 알아차린다. 말을 주고받는 동안은 몇십 초씩 흐르므로 무시된다, "mood": {${caps(id)}} (이번 순간에 달라진 만큼. 대개 0), "tag": 감정 한두 단어, "remember": 며칠 뒤에도 알아야 할 새로운 사실 한 문장. 오늘, 내일 대신 요일로 쓴다. 거의 항상 null}`;
 }
+/** AI 회사의 안전 필터에 막힌 답은 빈 답으로 친다. 같은 순간에 영영 멈춰 있지 않게 하기 위해서다. */
+const blocked = e => { if (e?.code === 'refused') return null; throw e; };
 /** 한 순간의 결정. 답이 규칙에 걸리면 이유를 알려 주고 최대 2번 다시 묻는다. 그래도 안 되면 아무것도 하지 않은 것으로 친다. */
 export async function decide(W, id, ask) {
-  const S = W.S, base = promptTurn(W, id), codes = W.options(id).map(o => o[0]), mine = S.log.filter(e => e.who === id && e.line).slice(-3).map(e => e.line), last = S.log.findLast(e => e.who === id && e.thought)?.thought; let fix = '';
+  const S = W.S, base = promptTurn(W, id), codes = W.options(id).map(o => o[0]), mine = S.log.filter(e => e.who === id && e.line).slice(-8).map(e => e.line), last = S.log.findLast(e => e.who === id && e.thought)?.thought; let fix = '';
   for (let n = 0; n < 3; n++) {
-    const { turn, why } = inspect(await ask(base + fix, `${NAME[id]}의 판단${n ? ' (다시)' : ''}`), codes, mine, n ? '' : last); // 되풀이한 생각은 한 번만 다시 묻는다
+    const { turn, why } = inspect(await ask(base + fix, `${NAME[id]}의 판단${n ? ' (다시)' : ''}`).catch(blocked), codes, mine, n ? '' : last); // 되풀이한 생각은 한 번만 다시 묻는다
     if (turn) return turn;
     fix = `\n\n방금 네 답은 받아들일 수 없었다. 이유: ${why}. 그 점만 고쳐 다시 답한다.`;
   }
   return { act: 'quiet', line: null, gesture: null, thought: null, tag: null, minutes: 30, mood: {}, remember: null };
 }
 /** 하루가 끝나면 각자 그날을 돌아본다. 일기와 함께 상대를 보는 눈이 스스로 바뀐다(Reflection). */
-export async function reflect(W, id, day, ask) {
+export async function reflect(W, id, day, fact, ask) {
   const S = W.S, o = NAME[other(id)];
   const seen = perceived({ ...S, log: S.log.filter(e => e.day === day) }, id, 60);
   const r = await ask(`${WHO[id]}
@@ -99,15 +107,18 @@ ${S.view[id] ? `\n[지금까지 네가 ${o}를 보던 눈]\n${S.view[id]}\n` : '
 [${day}일째에 네가 보고 들은 일]
 ${seen.join('\n') || '별일이 없었다.'}
 
+[오늘의 객관적 사실]
+${fact.join('\n')}
+
 자기 전에 오늘을 돌아본다. JSON 객체 하나로만 답한다.
-{"diary": 오늘 일기 1~2문장. 네 입장에서 쓴다. 잘못 짐작해도 된다, "view": 네가 ${o}를 보는 눈 2~3문장. 오늘 일로 달라진 게 없으면 거의 그대로 둔다}`, `${NAME[id]}의 일기`);
+{"diary": 오늘 일기 1~2문장. 네 입장에서 쓴다. 잘못 짐작해도 된다, "view": 네가 ${o}를 보는 눈 2~3문장. 오늘의 객관적 사실에 근거한 변화만 반영한다. 달라진 게 없으면 거의 그대로 둔다}`, `${NAME[id]}의 일기`).catch(blocked);
   const ok = v => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 400) : null);
   return { diary: ok(r?.diary), view: ok(r?.view) ?? S.view[id] };
 }
 /** 하루를 닫는다: 객관적 사실은 코드가, 해석은 본인이 남긴다. */
 export async function closeDay(W, day, ask) {
-  const S = W.S, z = await reflect(W, 'zen', day, ask), k = await reflect(W, 'kai', day, ask);
+  const S = W.S, zenFacts = facts(S, day, 'zen'), kaiFacts = facts(S, day, 'kai'), z = await reflect(W, 'zen', day, zenFacts, ask), k = await reflect(W, 'kai', day, kaiFacts, ask);
   S.view = { zen: z.view, kai: k.view };
-  S.mem.push({ day, t: S.t, facts: facts(S, day), zenFacts: facts(S, day, 'zen'), kaiFacts: facts(S, day, 'kai'), zen: z.diary, kai: k.diary, spike: S.fired.some(f => S.t - f.t < DAY) });
+  S.mem.push({ day, t: S.t, facts: facts(S, day), zenFacts, kaiFacts, zen: z.diary, kai: k.diary, spike: S.fired.some(f => S.t - f.t < DAY) });
   S.mem = S.mem.slice(-120);
 }
