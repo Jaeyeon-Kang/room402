@@ -244,7 +244,7 @@ export class World {
     else if (near && moved && !before) soon(20, 60);
     else if (before && !near && !ot.asleep) soon(60, 240);
     if (me.out || me.asleep) { S.streak = 0; return; }
-    if (heard) { S.streak = 0; me.wake = Math.max(ot.wake + 60e3, S.t + 90e3); return; } // 대답할 틈을 주고, 조용하면 다시 본인 차례
+    if (heard && near) { S.streak = 0; me.wake = Math.max(ot.wake + 60e3, S.t + 90e3); return; } // 대답할 틈을 주고, 조용하면 다시 본인 차례
     if (act === 'knock' && noticed) { me.wake = S.t + this.int(60, 150) * 1e3; return; }
     if (near && type === 'ignore') {
       if (++S.streak < 2) { soon(30, 90); me.wake = S.t + Math.max(2, Math.min(10, wait(2, 10) / MIN)) * MIN; return; }

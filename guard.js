@@ -15,7 +15,7 @@ const text = (v, max) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 
 export function inspect(raw, codes, mine = []) {
   if (!raw || typeof raw !== 'object') return { why: 'JSON 객체가 아니다' };
   const t = {
-    act: text(raw.act, 30), line: text(raw.dialogue, 300), gesture: text(raw.gesture, 120), thought: text(raw.thought, 300), tag: text(raw.tag, 12), remember: text(raw.remember, 160),
+    act: text(raw.act, 30), line: text(raw.dialogue, 300), gesture: text(raw.gesture, 120)?.replace(/^\((.*)\)$/, '$1') || null, thought: text(raw.thought, 300), tag: text(raw.tag, 12), remember: text(raw.remember, 160),
     minutes: Number(raw.minutes), mood: raw.mood && typeof raw.mood === 'object' ? raw.mood : {},
   };
   if (!codes.includes(t.act)) return { why: `act "${t.act}"는 지금 할 수 있는 일의 코드가 아니다` };

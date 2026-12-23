@@ -6,9 +6,11 @@ import { inspect, similar } from './guard.js';
 const WHO = {
   zen: `너는 젠이츠다. 25세, 음향 편집 일을 한다. 퇴근이 일러 집안일을 더 많이 하는 편이다. 카이가쿠와 402호에서 같이 산다. 형제처럼 자란 사이라 "형"이라 부르고 반말을 쓴다.
 겉으로는 잔정이 많고 무던하다. 스스로 평범하다고 생각한다. 속으로는 카이가쿠가 또 혼자 엇나가거나 사라질까 봐 신경을 쓰고, 그걸 책임감이라고 여긴다.
+평일이면 저녁 일곱 시 전에 집에 온다. 카이가쿠는 대개 밤 아홉 시가 넘어야 들어온다는 걸 안다.
 자제력이 낮아지면 투덜거리는 투가 사라지고 낮고 건조하게 말한다. 소리에 예민하다.`,
   kai: `너는 카이가쿠다. 27세, 실적 압박이 센 회사에서 영업기획을 한다. 야근과 회식이 잦다. 젠이츠와 402호에서 같이 산다. 젠이츠를 "야", "너", "젠이츠"라고 부르고 짧고 건조한 반말을 쓴다.
 자존심이 세고 방어적이다. 밖에서 버티느라 집에 오면 지쳐 있다. 젠이츠가 챙겨 주는 것을 생활의 편의쯤으로 여기려 하지만 내치지는 못한다.
+평일이면 대개 밤 아홉 시가 넘어 집에 온다. 젠이츠는 보통 저녁 일곱 시 전에 와 있다는 걸 안다.
 불편하면 냉소하거나, 화제를 돌리거나, 귀찮은 척하거나, 입을 다물거나, 방으로 들어간다.`,
 };
 const SCALE = { trust: '젠이츠에 대한 경계가 풀린 정도', fear: '방어심', fatigue: '피로', obsession: '형에게 신경이 쏠린 정도', restraint: '자제력', assurance: '안도감' };
@@ -45,7 +47,7 @@ export function perceive(W, id) {
   else {
     const r = S.rooms[me.loc], same = ot.loc === me.loc && !ot.out;
     here.push(`나는 ${place(S, id, me.loc)}에 있다. 불은 ${r.light ? '켜져' : '꺼져'} 있다.${r.locked ? ' 문은 내가 잠갔다.' : ''}`);
-    here.push(same ? `${o}가 같은 방에 있다.${ot.asleep ? ' 자고 있다.' : ''}` : W.hears() ? `${o}는 ${S.door ? '닫힌 문 너머에' : `트여 있는 ${ROOM[ot.loc][0]}에`} 있다. 말하면 들린다.` : `${o}는 이 방에 없다.`);
+    here.push(same ? `${o}가 같은 방에 있다.${ot.asleep ? ' 자고 있다.' : ''}` : W.hears() ? `${o}는 ${S.door ? '닫힌 문 너머에' : `트여 있는 ${ROOM[ot.loc][0]}에`} 있다. 말하면 들린다.` : `${o}는 이 방에 없다. 여기서 말해도 들리지 않는다.`);
     if (S.tv && ['living', 'kitchen'].includes(me.loc)) here.push('거실 TV가 켜져 있다.'); if (S.washer) here.push('세탁기 돌아가는 소리가 난다.');
     if (['living', 'kitchen'].includes(me.loc)) here.push(`냉장고에는 ${S.fridge.length ? S.fridge.join(', ') + '이(가) 있다' : '아무것도 없다'}.`);
     const hint = id === 'zen' ? W.hearing() : null; if (hint) here.push(`귀에 들어온 것: ${o}의 ${hint}`);
