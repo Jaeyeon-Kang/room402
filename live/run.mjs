@@ -1,4 +1,4 @@
-// 백그라운드 실행기. 깃헙이 30분마다 부른다. 세계를 한 순간씩 앞으로 돌리고, 매 순간 그 사람에게 무엇을 할지 묻는다.
+// 백그라운드 실행기. 깃헙이 틈날 때마다 부른다. 세계를 한 순간씩 앞으로 돌리고, 매 순간 그 사람에게 무엇을 할지 묻는다.
 // 결과(state.json, live.json, talk.json)는 live 브랜치에 저장되고, 사이트는 그 기록을 시각에 맞춰 보여 준다.
 import fs from 'node:fs';
 import { World } from '../engine.js';
@@ -7,7 +7,7 @@ import * as gemini from '../gemini.js';
 
 const DIR = process.env.LIVE_DIR ?? 'data', KEY = process.env.GEMINI_API_KEY?.trim();
 const WORLD = 3;               // 올리면 첫날부터 새로 시작한다
-const MIN = 60e3, AHEAD = 100 * MIN; // 실행이 늦어져도 끊기지 않게 이만큼 앞서 돌린다
+const MIN = 60e3, AHEAD = 600 * MIN; // 깃헙 예약 실행은 몇 시간씩 밀리기도 해서, 끊기지 않게 이만큼 앞서 돌린다
 const LIMIT = 16 * MIN;        // 한 번 실행하는 최대 시간
 const say = t => console.log(new Date().toISOString().slice(11, 19), t);
 const read = (f, or) => { try { return JSON.parse(fs.readFileSync(`${DIR}/${f}.json`, 'utf8')); } catch { return or; } };

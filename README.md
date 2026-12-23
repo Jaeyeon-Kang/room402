@@ -12,7 +12,7 @@
 
 ## 백그라운드 실행
 
-`.github/workflows/live.yml`이 30분마다 `live/run.mjs`를 실행한다. 화면보다 약 100분 앞까지 진행하고 결과를 `live` 브랜치에 저장한다. 사이트는 그 기록을 시각에 맞춰 보여 준다.
+`.github/workflows/live.yml`이 `live/run.mjs`를 실행한다. 예약은 30분마다지만 깃헙 사정으로 몇 시간씩 밀리기도 해서, 화면보다 최대 10시간 앞까지 진행하고 결과를 `live` 브랜치에 저장한다. 사이트는 그 기록을 시각에 맞춰 보여 준다.
 
 켜는 법: 저장소 Settings > Secrets and variables > Actions에 `GEMINI_API_KEY`를 추가한다. 끄는 법: Actions 탭에서 이 워크플로를 Disable 한다. 첫날부터 다시 시작하려면 `live/run.mjs`의 `WORLD`를 1 올린다.
 
