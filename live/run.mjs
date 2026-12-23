@@ -6,7 +6,7 @@ import { closeDay, decide } from '../agent.js';
 import * as gemini from '../gemini.js';
 
 const DIR = process.env.LIVE_DIR ?? 'data', KEY = process.env.GEMINI_API_KEY?.trim();
-const WORLD = 3;               // 올리면 첫날부터 새로 시작한다
+const WORLD = 4;               // 올리면 첫날부터 새로 시작한다
 const MIN = 60e3, AHEAD = 600 * MIN; // 깃헙 예약 실행은 몇 시간씩 밀리기도 해서, 끊기지 않게 이만큼 앞서 돌린다
 const LIMIT = 16 * MIN;        // 한 번 실행하는 최대 시간
 const say = t => console.log(new Date().toISOString().slice(11, 19), t);

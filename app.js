@@ -30,7 +30,7 @@ function show(t, how) {
 async function refresh() {
   const [d, k] = await Promise.all([get('live'), get('talk')]); lost = d === null;
   if (d?.v === 2 && d.updated >= (data?.updated ?? 0)) {
-    if (data && !d.f.some(f => f[0] === data.f[0]?.[0]) && d.f[0]?.[1].n < data.f[0]?.[1].n) { clearScenes(); at = 0; } // 세계가 새로 시작됐다
+    if (data && !d.f.some(f => f[0] === data.f[0]?.[0]) && d.f[0]?.[1].n <= data.f[0]?.[1].n) { clearScenes(); at = 0; } // 세계가 새로 시작됐다
     data = d;
   }
   if (Array.isArray(k)) talk = k;

@@ -12,7 +12,7 @@ const grams = s => { const t = s.replace(/[\s.,?!~…]/g, ''); return new Set(Ar
 export function similar(a, b) { const x = grams(a), y = grams(b); if (!x.size || !y.size) return 0; let n = 0; for (const g of x) if (y.has(g)) n++; return n / (x.size + y.size - n); }
 const text = (v, max) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
 /** 통과하면 { turn }, 걸리면 { why }. 무엇을 하기로 했는지는 바꾸지 않는다. 15자 이하의 짧은 말은 반복 검사를 하지 않는다. */
-export function inspect(raw, codes, mine = []) {
+export function inspect(raw, codes, mine = [], last = '') {
   if (!raw || typeof raw !== 'object') return { why: 'JSON 객체가 아니다' };
   const t = {
     act: text(raw.act, 30), line: text(raw.dialogue, 300), gesture: text(raw.gesture, 120)?.replace(/^\((.*)\)$/, '$1') || null, thought: text(raw.thought, 300), tag: text(raw.tag, 12), remember: text(raw.remember, 160),
@@ -25,5 +25,6 @@ export function inspect(raw, codes, mine = []) {
   if (t.line && /\*[^*]+\*|\([^)]*\)|（[^）]*）/.test(t.line)) return { why: 'dialogue에 괄호나 별표 지문이 들어 있다. 동작은 gesture에 쓴다' };
   if (t.gesture && PUPPET.test(t.gesture)) return { why: 'gesture에 상대의 몸이나 반응을 썼다. 자기 동작만 쓴다' };
   if (t.line && t.line.length > 15 && mine.some(p => similar(p, t.line) >= .7)) return { why: '방금 한 말을 거의 그대로 되풀이했다' };
+  if (last && similar(last, t.thought) >= .6) return { why: `thought가 바로 전 생각("${last}")과 거의 같다. 그 뒤로 시간이 흘렀다. 지금 떠오르는 생각을 쓴다` };
   return { turn: t };
 }

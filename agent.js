@@ -25,8 +25,9 @@ const RULES = `쓰는 법
 const place = (S, id, r) => (r === id ? '내 방' : ROOM[r][0]);
 const when = (S, t) => { const n = Math.floor((S.t - 5 * HOUR) / DAY) - Math.floor((t - 5 * HOUR) / DAY); return n === 0 ? hhmm(t) : n === 1 ? `어제 ${hhmm(t)}` : `${n}일 전`; };
 /** 내가 직접 보고 들은 일. 내 일에는 그때의 속마음이 붙고, 상대의 일에는 겉으로 드러난 것만 있다. */
-export function perceived(S, id, n = 15) {
-  return S.log.filter(e => e.seen.includes(id)).slice(-n).map(e => {
+export function perceived(S, id, n = 18) {
+  return S.log.filter(e => e.seen.includes(id) || e.sound?.by.includes(id)).slice(-n).map(e => {
+    if (!e.seen.includes(id)) return `${when(S, e.t)} [${place(S, id, e.loc)} 쪽] ${e.sound.text}`;
     const who = e.who === id ? '나' : e.who === 'sys' ? '' : NAME[e.who], out = [e.line && `"${e.line}"`, e.gesture && `(${e.gesture})`, e.text].filter(Boolean).join(' ');
     return `${when(S, e.t)} ${e.type === 'message' ? '[문자]' : `[${place(S, id, e.loc)}]`} ${who}${who ? ': ' : ''}${out || '가만히 있었다.'}${e.who === id && e.thought ? ` / 속으로: ${e.thought}` : ''}`;
   });
@@ -50,15 +51,15 @@ export function perceive(W, id) {
     here.push(same ? `${o}가 같은 방에 있다.${ot.asleep ? ' 자고 있다.' : ''}` : W.hears() ? `${o}는 ${S.door ? '닫힌 문 너머에' : `트여 있는 ${ROOM[ot.loc][0]}에`} 있다. 말하면 들린다.` : `${o}는 이 방에 없다. 여기서 말해도 들리지 않는다.`);
     if (S.tv && ['living', 'kitchen'].includes(me.loc)) here.push('거실 TV가 켜져 있다.'); if (S.washer) here.push('세탁기 돌아가는 소리가 난다.');
     if (['living', 'kitchen'].includes(me.loc)) here.push(`냉장고에는 ${S.fridge.length ? S.fridge.join(', ') + '이(가) 있다' : '아무것도 없다'}.`);
-    const hint = id === 'zen' ? W.hearing() : null; if (hint) here.push(`귀에 들어온 것: ${o}의 ${hint}`);
+    const hint = id === 'zen' ? W.hint() : null; if (hint) here.push(`귀에 들어온 것: ${o}의 ${hint}`);
   }
   return [
     WHO[id],
     S.view[id] && `[네가 요즘 ${o}를 보는 눈]\n${S.view[id]}`,
     block('며칠 사이의 기억', days.map(m => `${m.day}일째. [객관적 사실] ${m[id + 'Facts'].join(' ')}${m[id] ? ` [당시 내 해석] ${m[id]}` : ''}`)),
-    block('잊지 않으려고 새겨 둔 것', notes.map(x => `- ${x.text}`)),
+    block('잊지 않으려고 새겨 둔 것', notes.map(x => `- (${x.day}일째에) ${x.text}`)),
     `[네 상태, 0~100] ${Object.entries(me.stats).map(([k, v]) => `${SCALE[k]} ${v}`).join(', ')}`,
-    block('할 일', [...me.tasks.filter(t => t.left).map(t => `- ${t.title} (남은 분량 ${t.left})`), next && !me.out && `- ${hhmm(next.leave)}에 출근한다`, S.chores.length && `- 밀린 집안일: ${W.choreNames().join(', ')}`].filter(Boolean)),
+    block('할 일', [...me.tasks.filter(t => t.left).map(t => `- ${t.title} (남은 분량 ${t.left})`), next && !me.out && `- 늦어도 ${hhmm(next.leave)}에는 출근해야 한다`, S.chores.length && `- 밀린 집안일: ${W.choreNames().join(', ')}`].filter(Boolean)),
     me.memo && `[오늘 밖에서 있었던 일. ${o}는 모른다]\n${me.memo}`,
     id === 'kai' && me.hint && `[안에서 올라오는 것]\n${me.hint}`,
     me.past && `[불쑥 떠오른 장면. 어디서 본 건지 모른다]\n${me.past}`,
@@ -77,17 +78,17 @@ ${opts.map(([c, t]) => `${c} : ${t}`).join('\n')}
 ${RULES}
 
 이 순간 너는 무엇을 하는가? JSON 객체 하나로만 답한다.
-{"thought": 지금 속으로 하는 생각 1~2문장, "act": 위 코드 중 하나, "dialogue": 소리 내어 하는 말이나 보내는 문자. 없으면 null (다른 일을 하면서 말할 수도 있다), "gesture": 네 동작 한 문장 또는 null, "minutes": 이 일을 하고 나서 다음에 고개를 들 때까지 걸릴 분(숫자), "mood": {${caps(id)}} (이번 순간에 달라진 만큼. 대개 0), "tag": 감정 한두 단어, "remember": 앞으로도 기억해 둘 만한 것 한 문장. 거의 항상 null}`;
+{"thought": 지금 속으로 하는 생각 1~2문장, "act": 위 코드 중 하나. 실제로 일어나는 일은 이것뿐이다. 자리를 옮기려면 가는 코드를 고른다, "dialogue": 소리 내어 하는 말이나 보내는 문자. 없으면 null (다른 일을 하면서 말할 수도 있다), "gesture": 네 동작 한 문장 또는 null, "minutes": 이 일을 하고 나서 다음 일을 정할 때까지 지날 시간. 5~60분 사이 숫자. 그 사이에 누가 오거나 말을 걸거나 문자가 오면 바로 알아차린다, "mood": {${caps(id)}} (이번 순간에 달라진 만큼. 대개 0), "tag": 감정 한두 단어, "remember": 며칠 뒤에도 알아야 할 새로운 사실 한 문장. 오늘, 내일 대신 요일로 쓴다. 거의 항상 null}`;
 }
 /** 한 순간의 결정. 답이 규칙에 걸리면 이유를 알려 주고 최대 2번 다시 묻는다. 그래도 안 되면 아무것도 하지 않은 것으로 친다. */
 export async function decide(W, id, ask) {
-  const S = W.S, base = promptTurn(W, id), codes = W.options(id).map(o => o[0]), mine = S.log.filter(e => e.who === id && e.line).slice(-3).map(e => e.line); let fix = '';
+  const S = W.S, base = promptTurn(W, id), codes = W.options(id).map(o => o[0]), mine = S.log.filter(e => e.who === id && e.line).slice(-3).map(e => e.line), last = S.log.findLast(e => e.who === id && e.thought)?.thought; let fix = '';
   for (let n = 0; n < 3; n++) {
-    const { turn, why } = inspect(await ask(base + fix, `${NAME[id]}의 판단${n ? ' (다시)' : ''}`), codes, mine);
+    const { turn, why } = inspect(await ask(base + fix, `${NAME[id]}의 판단${n ? ' (다시)' : ''}`), codes, mine, n ? '' : last); // 되풀이한 생각은 한 번만 다시 묻는다
     if (turn) return turn;
     fix = `\n\n방금 네 답은 받아들일 수 없었다. 이유: ${why}. 그 점만 고쳐 다시 답한다.`;
   }
-  return { act: 'quiet', line: null, gesture: null, thought: null, tag: null, minutes: 15, mood: {}, remember: null };
+  return { act: 'quiet', line: null, gesture: null, thought: null, tag: null, minutes: 30, mood: {}, remember: null };
 }
 /** 하루가 끝나면 각자 그날을 돌아본다. 일기와 함께 상대를 보는 눈이 스스로 바뀐다(Reflection). */
 export async function reflect(W, id, day, ask) {
