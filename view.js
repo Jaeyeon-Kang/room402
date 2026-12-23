@@ -56,7 +56,7 @@ export function addScene(ev) {
     if (quiet) { html += `<li class="sys">${ICON[ev.who]} ${NAME[ev.who]}, ${acts}</li>`; last.who = null; }
     else {
       const head = last.who !== ev.who; last.who = ev.who;
-      html += `<li class="m ${ev.who}${head ? ' new' : ''}"><i class="av">${head ? ICON[ev.who] : ''}</i><div>${head ? `<b class="n">${NAME[ev.who]}</b>` : ''}${ev.line ? `<p class="l">${ev.type === 'message' ? '<small>문자</small> ' : ''}${esc(ev.line)}</p>` : ''}${acts ? `<p class="a">${acts}</p>` : ''}${th('오늘 밖에서', ev.memo)}${th('떠오른 장면', ev.past)}${ev.who === 'kai' ? th('문득', ev.hint) : ''}${th('', ev.thought)}</div></li>`;
+      html += `<li class="m ${ev.who}${head ? ' new' : ''}"><i class="av">${head ? ICON[ev.who] : ''}</i><div>${head ? `<b class="n">${NAME[ev.who]}</b>` : ''}${ev.line ? `<p class="l${ev.type === 'mutter' ? ' alone' : ''}">${ev.type === 'message' ? '<small>문자</small> ' : ev.type === 'mutter' ? '<small>혼잣말</small> ' : ''}${esc(ev.line)}</p>` : ''}${acts ? `<p class="a">${acts}</p>` : ''}${th('오늘 밖에서', ev.memo)}${th('떠오른 장면', ev.past)}${ev.who === 'kai' ? th('문득', ev.hint) : ''}${th('', ev.thought)}</div></li>`;
     }
   }
   $('log').insertAdjacentHTML('beforeend', html);
@@ -85,12 +85,12 @@ export function drawDiary(mem) {
 }
 
 // ── 연결 상태와 기록 ──
-const WHY = { overloaded: '서버가 붐벼요', minute: '1분 사용량을 넘었어요', daily: '이 AI의 오늘 무료 사용량을 다 썼어요', no_free: '무료로 쓸 수 없는 AI예요', no_model: '쓸 수 없는 AI예요', bad_key: '키가 맞지 않아요', invalid_json: '답이 깨져서 왔어요', refused: '빈 답이 왔어요', network: '인터넷 연결이 끊겼어요', rate_limited: 'Claude 사용 한도에 걸렸어요', not_granted: 'Claude 사용을 허용하지 않았어요', session_expired: '로그인이 풀렸어요', incomplete: '하루를 다 쓰지 못했어요' };
+const WHY = { overloaded: '서버가 붐벼요', minute: '1분 사용량을 넘었어요', daily: '이 AI의 오늘 무료 사용량을 다 썼어요', no_free: '무료로 쓸 수 없는 AI예요', no_model: '쓸 수 없는 AI예요', bad_key: '키가 맞지 않아요', invalid_json: '답이 깨져서 왔어요', refused: '빈 답이 왔어요', network: '인터넷 연결이 끊겼어요', rate_limited: 'Claude 사용 한도에 걸렸어요', not_granted: 'Claude 사용을 허용하지 않았어요', session_expired: '로그인이 풀렸어요', };
 const why = c => (WHY[c.code] ?? '알 수 없는 오류예요') + (c.status ? ` (${c.status})` : '');
 const wall = t => new Date(t).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' });
 export function drawCalls(calls, note) {
   const end = calls.at(-1), good = calls.findLast(c => c.ok), today = calls.filter(c => new Date(c.t).toDateString() === new Date().toDateString()), n = today.filter(c => c.ok).length;
-  const state = !end ? ['', 'AI를 아직 부르지 않았어요'] : end.ok || (note && !/bad_key/.test(end.code)) ? ['ok', '잘 연결되어 있어요'] : ['bad', '지금은 답을 못 받고 있어요'];
+  const state = !end ? ['', '아직 시작 전이에요'] : end.ok || (note && !/bad_key/.test(end.code)) ? ['ok', '잘 연결되어 있어요'] : ['bad', '지금은 답을 못 받고 있어요'];
   $('state').innerHTML = `<h3><i class="${state[0]}"></i>${state[1]}</h3><p>${note ? note + '<br>' : ''}${end && !end.ok ? `마지막 시도: ${esc(why(end))}<br>` : ''}${good ? `마지막 성공 ${wall(good.t)}, ` : ''}오늘 성공 ${n}번, 실패 ${today.length - n}번</p>`;
   $('copy').hidden = !end;
   $('calls').innerHTML = [...calls].reverse().slice(0, 60).map(c => `<div class="c"><b class="${c.ok ? 'ok' : 'bad'}">${c.ok ? '성공' : '실패'}</b><span>${esc(c.what ?? '')}${c.ok ? '' : `<br>${esc(why(c))}`}</span><small>${wall(c.t)}${c.ms ? `, ${(c.ms / 1000).toFixed(1)}초` : ''}${c.model ? `, ${esc(c.model)}` : ''}</small></div>`).join('');
