@@ -3,65 +3,58 @@ import { AiMind } from './ai.js';
 import * as gemini from './gemini.js';
 
 const $ = id => document.getElementById(id);
+const ICON = { zen: '⚡', kai: '🌩️' };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const KEY = 'room402.v1', GKEY = 'room402.gemini';
 // claude.ai 안에서는 Claude를, 그 밖(Vercel 등)에서는 보는 사람이 넣은 Gemini 키를 쓴다.
 const own = !window.claude;
+document.body.dataset.host = own ? 'own' : 'cl';
 let gem = null; if (own) try { gem = JSON.parse(localStorage.getItem(GKEY)); } catch {}
 let E, mind, sample = null, playing = false, busy = false, store = null, storeOpen = false, dirty = false, saving = false;
 
-// ── 평면도 ──
-const BOX = { kai: [120, 14, 180, 170], zen: [300, 14, 180, 170], bath: [480, 14, 146, 170], entrance: [120, 184, 110, 222], kitchen: [230, 184, 150, 222], living: [380, 184, 246, 222] };
-const SPOT = { kai: [[165, 130], [245, 130]], zen: [[345, 130], [425, 130]], bath: [[530, 140], [585, 140]], entrance: [[175, 285], [175, 345]], kitchen: [[270, 335], [335, 335]], living: [[450, 318], [545, 318]], out: [[55, 175], [55, 265]] };
-const DRAW = `<g fill="none" stroke="var(--wall)" stroke-width="2.5" opacity=".62">
-<rect x="134" y="46" width="66" height="52" rx="4"/><path d="M134 62h66"/><rect x="234" y="46" width="54" height="24"/><circle cx="261" cy="84" r="9"/>
-<rect x="400" y="46" width="66" height="52" rx="4"/><path d="M400 62h66"/><rect x="314" y="46" width="62" height="24"/><path d="M322 46v24M368 46v24"/>
-<rect x="494" y="46" width="62" height="40" rx="16"/><rect x="578" y="46" width="34" height="38"/><circle id="wash" cx="595" cy="66" r="11"/>
-<path d="M134 236h34M134 250h34M134 264h34"/>
-<rect x="244" y="226" width="122" height="34"/><circle cx="264" cy="243" r="9"/><circle cx="290" cy="243" r="9"/><rect x="322" y="232" width="34" height="22" rx="4"/><rect x="250" y="372" width="34" height="26"/>
-<rect x="410" y="222" width="110" height="10"/><rect x="420" y="352" width="110" height="38" rx="8"/><path d="M475 352v38"/><rect x="560" y="226" width="50" height="50" rx="25"/></g>
-<rect id="tv" x="416" y="216" width="98" height="7"/>`;
-$('plan').querySelector('svg').innerHTML = Object.entries(BOX).map(([k, [x, y, w, h]]) => `<rect class="rm" id="r-${k}" x="${x}" y="${y}" width="${w}" height="${h}"/>`).join('') + DRAW +
-  `<g fill="none" stroke="var(--wall)" stroke-width="7" stroke-linejoin="round">${Object.values(BOX).map(([x, y, w, h]) => `<rect x="${x}" y="${y}" width="${w}" height="${h}"/>`).join('')}</g>` +
-  // 문: 벽을 끊고 문짝을 그린다. 잠기면 닫힌다.
-  [['kai', 206, 184, 1], ['zen', 316, 184, 1], ['bath', 496, 184, 1], ['entrance', 120, 300, 0], ['kitchen', 230, 300, 0], ['living', 380, 300, 0]].map(([k, x, y, flat]) => `<path d="M${x} ${y}${flat ? 'h36' : 'v36'}" stroke="var(--off)" stroke-width="8"/><path id="d-${k}" data-o="M${x} ${y}${flat ? 'l10 30' : 'l24 14'}" data-c="M${x} ${y}${flat ? 'h36' : 'v36'}" stroke="var(--red)" stroke-width="4"/>`).join('');
-for (const [k, [x, y]] of Object.entries({ ...BOX, out: [8, 14] })) { const n = document.createElement('span'); n.className = 'nm' + (k === 'out' ? ' o' : ''); n.id = 'n-' + k; n.style.cssText = `left:${(x + 11) / 6.4}%;top:${(y + 9) / 4.2}%`; n.textContent = ROOM[k][0]; $('plan').append(n); }
+// ── 집 그림 ──
+const BOX = { kai: [110, 8, 182, 178], zen: [300, 8, 182, 178], bath: [490, 8, 142, 178], entrance: [110, 194, 112, 218], kitchen: [230, 194, 150, 218], living: [388, 194, 244, 218] };
+const SPOT = { kai: [[160, 140], [240, 140]], zen: [[350, 140], [430, 140]], bath: [[528, 146], [594, 146]], entrance: [[166, 285], [166, 350]], kitchen: [[270, 340], [340, 340]], living: [[450, 312], [560, 312]], out: [[52, 180], [52, 262]] };
+$('plan').querySelector('svg').innerHTML = Object.entries(BOX).map(([k, [x, y, w, h]]) => `<rect class="rm" id="r-${k}" x="${x}" y="${y}" width="${w}" height="${h}" rx="14"/>`).join('') +
+  `<g fill="none" stroke="#1f1d2b" stroke-width="2.5" stroke-linejoin="round" opacity=".32"><rect x="124" y="46" width="66" height="50" rx="7"/><path d="M124 62h66"/><rect x="222" y="46" width="56" height="24" rx="4"/><circle cx="250" cy="84" r="8"/>
+<rect x="402" y="46" width="66" height="50" rx="7"/><path d="M402 62h66"/><rect x="314" y="46" width="62" height="24" rx="4"/><circle cx="345" cy="84" r="8"/><rect x="502" y="46" width="62" height="40" rx="18"/><rect x="580" y="46" width="38" height="40" rx="6"/>
+<path d="M124 240h38M124 254h38"/><rect x="244" y="232" width="122" height="36" rx="6"/><circle cx="264" cy="250" r="9"/><circle cx="290" cy="250" r="9"/><rect x="322" y="239" width="34" height="22" rx="5"/>
+<rect x="410" y="352" width="120" height="44" rx="12"/><path d="M470 352v44"/><circle cx="590" cy="375" r="22"/></g>
+<circle id="wash" cx="599" cy="66" r="11" fill="none" stroke="#1f1d2b" stroke-width="2.5" stroke-opacity=".4"/><rect id="tv" x="420" y="232" width="110" height="9" rx="4"/>`;
+for (const [k, [x, y]] of Object.entries({ ...BOX, out: [4, 8] })) { const n = document.createElement('span'); n.className = 'nm'; n.id = 'n-' + k; n.style.cssText = `left:${(x + 13) / 6.4}%;top:${(y + 11) / 4.2}%`; $('plan').append(n); }
 
 const SKY = h => (h < 5 ? '#4a4180' : h < 7 ? '#f5b48c' : h < 16 ? '#a9daf0' : h < 19 ? '#f49a6c' : h < 21 ? '#8577bf' : '#4a4180');
 let sayTimer;
 function drawPlan() {
   const S = E.S, h = hour(S), night = h < 5 || h >= 19, wet = /비|폭우/.test(S.weather);
-  $('sky').style.setProperty('--s', wet && !night ? '#9fb3c4' : SKY(h)); $('sky').style.color = night ? '#fff' : '#17171a'; $('sky').style.setProperty('--off', night ? '#6a6399' : wet ? '#e4e8ec' : '#fff');
-  $('plan').classList.toggle('rain', wet);
-  for (const [k, r] of Object.entries(S.rooms)) {
-    $('r-' + k).style.fill = r.light ? 'var(--lit)' : 'var(--off)';
-    $('n-' + k).classList.toggle('on', r.light); $('n-' + k).textContent = ROOM[k][0] + (r.locked ? ' 🔒' : '');
-    const door = $('d-' + k); if (door) door.setAttribute('d', r.locked ? door.dataset.c : door.dataset.o);
+  $('sky').style.setProperty('--s', wet && !night ? '#a9bccb' : SKY(h)); $('sky').style.setProperty('--off', night ? '#7d76b3' : wet ? '#eef1f4' : '#fff');
+  $('plan').style.color = night ? '#fff' : '#1f1d2b'; $('plan').classList.toggle('rain', wet);
+  for (const k of ['out', ...Object.keys(S.rooms)]) {
+    const r = S.rooms[k], n = $('n-' + k); n.textContent = ROOM[k][0] + (r?.locked ? ' 🔒' : '');
+    if (r) { $('r-' + k).style.fill = r.light ? '#ffd84a' : 'var(--off)'; n.classList.toggle('on', r.light); }
   }
-  $('tv').style.fill = S.tv ? 'var(--red)' : 'var(--wall)'; $('wash').style.fill = S.washer ? 'var(--red)' : 'none';
+  $('tv').style.fill = S.tv ? '#3fa9e0' : '#1f1d2b55'; $('wash').style.fill = S.washer ? '#8fd3f0' : 'none';
   for (const [id, el, i] of [['zen', $('tz'), 0], ['kai', $('tk'), 1]]) { const a = S.ag[id], [x, y] = SPOT[a.loc][i]; el.style.left = x / 6.4 + '%'; el.style.top = y / 4.2 + '%'; el.classList.toggle('zz', a.asleep); }
+  $('where').innerHTML = ['zen', 'kai'].map(id => { const a = S.ag[id]; return `<p><b>${ICON[id]} ${NAME[id]}</b> ${a.loc === 'out' ? (a.out?.work ? '회사에 있어요' : '밖에 나갔어요') : a.asleep ? '자고 있어요' : `${a.loc === id ? '자기 방' : ROOM[a.loc][0]}<span>에 있어요</span>`}</p>`; }).join('');
 }
 function say(ev) {
   const el = $('say'); clearTimeout(sayTimer);
   if (!ev?.line) { el.hidden = true; return; }
   const [x, y] = SPOT[ev.loc][ev.who === 'zen' ? 0 : 1];
-  el.textContent = ev.line; el.hidden = false; el.style.left = Math.max(24, Math.min(72, x / 6.4)) + '%'; el.style.top = y / 4.2 - 6 + '%';
+  el.textContent = ev.line; el.className = ev.who; el.hidden = false; el.style.left = Math.max(30, Math.min(70, x / 6.4)) + '%'; el.style.top = y / 4.2 - 8 + '%';
   sayTimer = setTimeout(() => { el.hidden = true; }, 4500);
 }
 
-// ── 로그 ──
+// ── 대화 ──
 let lastDay = 0;
+const clock = t => { const [h, m] = hhmm(t).split(':'); return `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${m}`; };
 function addEvent(ev) {
-  const box = $('log'), stick = box.scrollHeight - box.scrollTop - box.clientHeight < 90; let html = '';
-  if (ev.day !== lastDay) { lastDay = ev.day; html += `<li class="day">Day ${ev.day}</li>`; }
-  if (ev.who === 'sys') html += `<li class="pill"><span>${hhmm(ev.t)} ${esc(ev.text)}</span></li>`;
+  const box = $('log'), stick = box.scrollHeight - box.scrollTop - box.clientHeight < 120; let html = '';
+  if (ev.day !== lastDay) { lastDay = ev.day; html += `<li class="day">${ev.day}일째</li>`; }
+  if (ev.who === 'sys') html += `<li class="sys">${clock(ev.t)} ${esc(ev.text)}</li>`;
   else {
-    const act = [ev.gesture, ev.text].filter(Boolean).map(esc).join(' '), s = [];
-    if (ev.memo) s.push(`<p>밖에서: ${esc(ev.memo)}</p>`);
-    if (ev.past) s.push(`<p class="x">${esc(ev.past)}</p>`);
-    if (ev.hint && ev.who === 'kai') s.push(`<p class="x">${esc(ev.hint)}</p>`);
-    if (ev.thought) s.push(`<p>${esc(ev.thought)}</p>`);
-    html += `<li class="e ${ev.who}"><time>${hhmm(ev.t)}</time><div><span class="n">${NAME[ev.who]}</span><span class="r">${ROOM[ev.loc][0]}${ev.type === 'message' ? ' · 휴대폰' : ''}</span>${ev.line ? `<p class="l">${esc(ev.line)}</p>` : ''}${act ? `<p class="a">${act}</p>` : ''}${s.length ? `<div class="s">${s.join('')}</div>` : ''}</div></li>`;
+    const act = [ev.gesture, ev.text].filter(Boolean).map(esc).join(' '), box = (name, t) => (t ? `<p class="s"><b>${name}</b>${esc(t)}</p>` : '');
+    html += `<li class="m ${ev.who}"><div class="h"><b>${NAME[ev.who]}</b><span>${ev.type === 'message' ? '문자' : ROOM[ev.loc][0]}</span><time>${clock(ev.t)}</time></div>${ev.line ? `<p class="l">${esc(ev.line)}</p>` : ''}${act ? `<p class="a">${act}</p>` : ''}${box('밖에서 있었던 일', ev.memo)}${box('떠오른 장면', ev.past)}${ev.who === 'kai' ? box('문득', ev.hint) : ''}${box('속마음', ev.thought)}</li>`;
   }
   box.insertAdjacentHTML('beforeend', html);
   while (box.children.length > 260) box.firstChild.remove();
@@ -70,22 +63,25 @@ function addEvent(ev) {
 function redrawLog() { $('log').textContent = ''; lastDay = 0; E.S.log.forEach(addEvent); $('log').scrollTop = $('log').scrollHeight; }
 
 // ── 상태와 버튼 ──
-$('stats').innerHTML = [['zen', 'z', '⚡'], ['kai', 'k', '🌩️']].map(([id, c, icon]) => `<div class="who ${c}"><h2>${icon} ${NAME[id]}</h2>${Object.entries(STAT).filter(([, s]) => s[0] === id).map(([k, s]) => `<div class="g"><span>${s[1]}</span><div class="bar"><i id="b-${k}"></i></div><b id="v-${k}"></b></div>`).join('')}</div>`).join('');
+$('stats').innerHTML = [['zen', 'z'], ['kai', 'k']].map(([id, c]) => `<div class="who ${c}"><h2>${ICON[id]} ${NAME[id]}</h2>${Object.entries(STAT).filter(([, s]) => s[0] === id).map(([k, s]) => `<div class="g"><span>${s[1]}</span><div class="bar"><i id="b-${k}"></i></div><b id="v-${k}"></b></div>`).join('')}</div>`).join('');
 const tell = html => { $('wait').innerHTML = html ?? ''; };
 function draw() {
   const S = E.S, fresh = !S.turns, noKey = own && !gem;
   drawPlan();
-  $('clock').textContent = `Day ${S.day} · ${WD[weekday(S)]}요일 ${hhmm(S.t)} · ${S.weather}`;
+  $('clock').innerHTML = `<b>${S.day}일째</b>${WD[weekday(S)]}요일 ${clock(S.t)}<span>${S.weather}</span>`;
   for (const k of Object.keys(STAT)) { const v = S.ag[STAT[k][0]].stats[k]; $('b-' + k).style.width = v + '%'; $('v-' + k).textContent = v; }
   $('play').textContent = playing ? '일시정지' : fresh ? '시작' : own || mind.ready ? '계속' : '다음 날 보기';
   $('krow').hidden = !gem; $('ctl').hidden = noKey;
   const empty = noKey || (fresh && !S.log.length); $('start').hidden = !empty; $('log').hidden = empty;
-  if (empty && $('start').dataset.v !== String(noKey)) { $('start').dataset.v = noKey; $('start').innerHTML = noKey ? KEYFORM : '<h2>젠이츠와 카이가쿠의 하루를 지켜보세요</h2><p>시작을 누르면 AI가 두 사람이 되어 말하고 움직입니다. 서로의 속마음은 모르고, 보는 사람에게만 보입니다.</p>'; }
+  if (empty && $('start').dataset.v !== String(noKey)) { $('start').dataset.v = noKey; $('start').innerHTML = noKey ? KEYFORM : INTRO; }
 }
-const KEYFORM = `<h2>AI를 연결하면 시작됩니다</h2><p>구글 제미나이가 젠이츠와 카이가쿠가 되어 말하고 움직입니다. 무료 키로 됩니다.</p>
-<ol><li><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">구글 AI Studio</a>에서 API 키를 복사합니다.</li><li>아래에 붙여 넣습니다.</li></ol>
-<form id="key" autocomplete="off"><label for="gkey">제미나이 API 키<input id="gkey" type="password" autocomplete="off" spellcheck="false"></label><button class="go" id="kok">연결하고 시작</button></form>
-<p id="kmsg" role="status"></p><p class="note">키는 이 브라우저에만 저장되고 구글로만 전송됩니다. 무료로 쓰는 동안에는 구글이 주고받은 내용을 제품 개선에 쓸 수 있습니다.</p>`;
+const MORE = '<button type="button" class="link" data-help>사용법 자세히 보기</button>';
+const INTRO = `<h2>젠이츠와 카이가쿠가 사는 402호</h2><p>AI 둘이 각자 한 사람씩 맡아서 알아서 살아가요. 우리는 지켜보기만 하면 돼요.</p>
+<ol><li><b>아래 "시작"을 눌러요</b><p>첫 장면이 나오기까지 1분쯤 걸려요.</p></li><li><b>두 사람의 하루를 구경해요</b><p>색칠된 말풍선은 한 말, 점선 상자는 속마음이에요.</p></li><li><b>멈추고 싶을 때 "일시정지"</b><p>창을 닫아도 멈춘 곳부터 이어져요.</p></li></ol>${MORE}`;
+const KEYFORM = `<h2>젠이츠와 카이가쿠가 사는 402호</h2><p>AI 둘이 각자 한 사람씩 맡아서 알아서 살아가요. 시작하려면 구글의 무료 AI 키가 필요해요.</p>
+<form id="key" autocomplete="off"><ol><li><b><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">구글 AI Studio 열기</a></b><p>로그인한 뒤 API 키를 복사해요.</p></li>
+<li><label for="gkey"><b>복사한 키 붙여 넣기</b></label><input id="gkey" type="password" autocomplete="off" spellcheck="false"><p id="kmsg" role="status" hidden></p></li>
+<li><button class="go" id="kok">연결하고 시작</button><p>키는 이 브라우저에만 저장되고 구글로만 전송돼요.</p></li></ol></form>${MORE}`;
 
 // ── 저장: 매 턴 이 기기에, 가끔 계정 저장소에 ──
 const pack = (n = 200) => ({ S: { ...E.S, log: E.S.log.slice(-n) }, secret: $('secret').checked, playing, at: Date.now() });
@@ -103,17 +99,17 @@ function load(p) { open(p.S); $('secret').checked = p.secret !== false; $('log')
 
 // ── 진행 ──
 const COPY = {
-  not_granted: 'Claude 사용을 허용해야 시작할 수 있습니다.', sampling_disabled: '이 계정에서는 Claude를 부를 수 없습니다.', rate_limited: 'Claude 사용 한도에 걸렸습니다. 잠시 뒤에 다시 눌러 주세요.',
-  session_expired: '다시 로그인한 뒤 눌러 주세요.', refused: 'AI가 이번 장면을 쓰지 않았습니다. 다시 누르면 새로 부탁합니다.', bad_key: '키가 맞지 않습니다. 설정에서 키를 지우고 다시 넣어 주세요.',
-  no_model: '이 키로 쓸 수 있는 모델이 없습니다.', no_free: '이 키에는 무료 한도가 없습니다.', minute: '구글의 분당 한도에 계속 걸립니다. 몇 분 뒤에 눌러 주세요.', overloaded: '구글 서버가 붐빕니다. 잠시 뒤에 눌러 주세요.', network: '구글에 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.',
+  not_granted: 'Claude를 써도 된다고 허용해야 시작할 수 있어요.', sampling_disabled: '이 계정에서는 Claude를 쓸 수 없어요.', rate_limited: 'Claude 사용 한도에 걸렸어요. 잠시 뒤에 다시 눌러 주세요.',
+  session_expired: '다시 로그인한 뒤 눌러 주세요.', refused: 'AI가 이번 장면을 쓰지 않았어요. 다시 누르면 새로 부탁해요.', bad_key: '키가 맞지 않아요. 설정에서 키를 지우고 다시 넣어 주세요.',
+  no_model: '이 키로 쓸 수 있는 AI가 없어요. 다른 키를 넣어 주세요.', no_free: '이 키로는 무료로 쓸 수 없어요. 다른 키를 넣어 주세요.', minute: '구글이 잠깐 쉬어 가라고 해요. 몇 분 뒤에 눌러 주세요.', overloaded: '구글 서버가 붐벼요. 잠시 뒤에 눌러 주세요.', network: '구글에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.',
 };
-const fail = e => tell(`<b>${esc(e?.code === 'daily' ? `오늘 쓸 수 있는 무료 한도를 다 썼습니다. ${gemini.resetTime()}쯤 다시 찹니다.` : COPY[e?.code] ?? '답을 받지 못했습니다. 다시 눌러 주세요.')}</b>`);
+const fail = e => tell(`<b>${esc(e?.code === 'daily' ? `오늘 무료 사용량을 다 썼어요. ${gemini.resetTime()}쯤 다시 쓸 수 있어요.` : COPY[e?.code] ?? '답을 받지 못했어요. 다시 눌러 주세요.')}</b>`);
 const keep = () => { try { gem ? localStorage.setItem(GKEY, JSON.stringify(gem)) : localStorage.removeItem(GKEY); } catch {} };
 /** 고른 모델을 못 쓰면 목록의 다음 모델로 넘어간다. */
 async function askGemini(p, alive) {
   for (;;) {
     const model = gem?.model;
-    try { return await gemini.ask(gem, p, (why, s) => alive() && tell(why === 'minute' ? `구글의 분당 한도를 기다리는 중 (${s}초)` : `다시 시도하는 중 (${s}초 뒤)`), alive); }
+    try { return await gemini.ask(gem, p, (why, s) => alive() && tell(why === 'minute' ? `구글 사용량이 다시 찰 때까지 ${s}초 기다려요` : `${s}초 뒤에 다시 시도해요`), alive); }
     catch (e) {
       if (!['no_free', 'no_model'].includes(e?.code) || !gem) throw e;
       if (gem.model === model) { gem.list = gem.list.filter(m => m !== model); if (!gem.list.length) throw e; gem.model = gem.list[0]; keep(); }
@@ -128,14 +124,14 @@ function setMind() {
 /** 오늘 하루치를 AI에게 부탁한다. claude.ai에서는 버튼을 눌렀을 때만 불린다. */
 async function ensureDay() {
   if (mind.ready === 3) return true;
-  const m = mind; if (!m.ready) tell(`두 사람이 Day ${E.S.day}의 하루를 떠올리는 중입니다. 1분쯤 걸릴 수 있습니다.`);
+  const m = mind; if (!m.ready) tell(`AI가 ${E.S.day}일째 하루를 준비하고 있어요. 1분쯤 걸려요.`);
   try { await m.prepare(); return m === mind; } catch (e) { if (m === mind) { setMind(); fail(e); } return false; }
 }
 function endDay(day) {
   const S = E.S;
   S.mem.push({ day, facts: facts(S, day), zenFacts: facts(S, day, 'zen'), kaiFacts: facts(S, day, 'kai'), zen: null, kai: null, spike: S.fired.some(f => S.t - f.t < 24 * HOUR) });
   if (S.mem.length > 60) S.mem.shift();
-  setMind(); if (!own) tell(`Day ${day}의 하루가 끝났습니다.`); setTimeout(push, 50);
+  setMind(); if (!own) tell(`${day}일째 하루가 끝났어요.`); setTimeout(push, 50);
 }
 const nap = ms => new Promise(r => setTimeout(r, ms));
 /** 읽을 글이 길수록 오래 머문다. */
@@ -158,24 +154,25 @@ $('play').onclick = () => { playing = !playing; tell(null); draw(); save(); if (
 
 // ── 일기, 설정, 키 ──
 $('diary').onclick = () => {
-  $('days').innerHTML = E.S.mem.length ? [...E.S.mem].reverse().map(m => `<article class="dy"><h3>Day ${m.day}</h3><ul>${m.facts.map(f => `<li>${esc(f)}</li>`).join('')}</ul><div class="di">${[['zen', 'z'], ['kai', 'k']].map(([i, c]) => `<p class="${c}"><b>${NAME[i]}</b>${m[i] ? esc(m[i]) : '다음 날이 시작되면 씁니다.'}</p>`).join('')}</div></article>`).join('') : '<p>하루가 끝나면 두 사람이 같은 날을 어떻게 다르게 적었는지 여기에 쌓입니다.</p>';
+  $('days').innerHTML = E.S.mem.length ? [...E.S.mem].reverse().map(m => `<section><h3>${m.day}일째</h3><ul>${m.facts.map(f => `<li>${esc(f)}</li>`).join('')}</ul><div class="di">${[['zen', 'z'], ['kai', 'k']].map(([i, c]) => `<p class="${c}"><b>${NAME[i]}의 일기</b>${m[i] ? esc(m[i]) : '다음 날이 시작되면 써요.'}</p>`).join('')}</div></section>`).join('') : '<section><p>아직 일기가 없어요. 하루가 끝나면 두 사람이 같은 날을 어떻게 다르게 적었는지 여기에 쌓여요.</p></section>';
   $('dlg').showModal();
 };
+for (const b of [$('help'), $('start')]) b.addEventListener('click', e => { if (b === $('help') || e.target.closest('[data-help]')) $('hdlg').showModal(); });
 $('set').onclick = () => $('sdlg').showModal();
 for (const b of document.querySelectorAll('[data-x]')) b.onclick = () => b.closest('dialog').close();
 $('secret').onchange = e => { $('log').classList.toggle('pub', !e.target.checked); save(); };
 $('kdel').onclick = () => { gem = null; keep(); playing = false; setMind(); tell(null); draw(); save(); $('sdlg').close(); };
 let sure; $('reset').onclick = e => {
-  const b = e.currentTarget, calm = () => { b.classList.remove('sure'); b.textContent = '처음부터'; };
+  const b = e.currentTarget, calm = () => { b.classList.remove('sure'); b.textContent = '다시 시작'; };
   clearTimeout(sure);
   if (!b.classList.contains('sure')) { b.classList.add('sure'); b.textContent = '정말 지우기'; sure = setTimeout(calm, 4000); return; }
   calm(); playing = false; open(Engine.fresh().S); tell(null); draw(); save(); push(); $('sdlg').close();
 };
 $('start').addEventListener('submit', async e => {
-  e.preventDefault(); const key = $('gkey').value.trim(), msg = t => { $('kmsg').textContent = t; }; if (!key) return msg('키를 붙여 넣어 주세요.');
+  e.preventDefault(); const key = $('gkey').value.trim(), msg = t => { $('kmsg').textContent = t; $('kmsg').hidden = !t; }; if (!key) return msg('키를 붙여 넣어 주세요.');
   $('kok').disabled = true; $('kok').textContent = '확인하는 중'; msg('');
   try { const list = await gemini.models(key); if (!list.length) throw { code: 'no_model' }; gem = { key, list, model: list[0] }; keep(); playing = true; draw(); run(); }
-  catch (x) { $('kok').disabled = false; $('kok').textContent = '연결하고 시작'; msg(x?.code === 'bad_key' ? '키가 맞지 않습니다. 앞뒤가 잘리지 않았는지 확인해 주세요.' : COPY[x?.code] ?? '확인하지 못했습니다. 잠시 뒤에 다시 해 주세요.'); }
+  catch (x) { $('kok').disabled = false; $('kok').textContent = '연결하고 시작'; msg(x?.code === 'bad_key' ? '키가 맞지 않아요. 앞뒤가 잘리지 않았는지 확인해 주세요.' : COPY[x?.code] ?? '확인하지 못했어요. 잠시 뒤에 다시 해 주세요.'); }
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden) push(); });
 setInterval(push, 60e3);
