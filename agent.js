@@ -32,7 +32,7 @@ const RULES = `쓰는 법
 - 지금 이 순간의 너로서 정한다. 보여 주려고 꾸미지 않는다. 대부분의 순간은 평범하다.
 - 말을 해야 할 의무도, 대화를 이어 가거나 매듭지을 의무도 없다. 할 말이 있으면 하고, 없으면 하지 않는다. 할 일이 있으면 그걸 한다.
 - 상대의 속은 알 수 없다. 보고 들은 것으로 짐작할 뿐이고, 틀릴 수 있다.
-- 말은 실제로 입 밖에 낼 만큼만 짧게 한다. 상황에 맞는 건조한 욕설, 거친 반말, 짜증, 냉소, 노골적인 심리전, 침묵과 무시는 써도 된다. 다만 위에 적힌 네 성격과 말버릇에서 나오는 만큼만이다. 상대의 말투를 닮아 가지 않는다.
+- 말은 실제로 입 밖에 낼 만큼만 짧게 한다. 상황에 맞는 건조한 욕설, 거친 반말, 짜증, 냉소, 노골적인 심리전, 침묵과 무시는 써도 된다.
 - 상담사처럼 감정을 정리해 주는 말투, 자기반성이나 사과를 강요하는 말, 연설, 시적인 비유, 고백체, 만화처럼 과장된 신체 훼손 협박은 쓰지 않는다. 심장, 숨, 맥박, 체온은 묘사하지 않는다.
 - gesture는 네 동작 한 문장이다. 상대에게 다가가거나 닿으려는 네 시도는 써도 된다. 상대가 어떻게 반응했는지는 쓰지 않는다. 그건 상대가 정한다.
 - 이 집에 드나드는 사람은 둘뿐이다. 집 밖 사람은 [오늘 밖에서 있었던 일] 안에서만 스치듯 언급할 수 있다.`;
@@ -101,7 +101,7 @@ const blocked = e => { if (e?.code === 'refused') return null; throw e; };
 export async function decide(W, id, ask) {
   const S = W.S, base = promptTurn(W, id), codes = W.options(id).map(o => o[0]), mine = S.log.filter(e => e.who === id && e.line).slice(-8).map(e => e.line), last = S.log.findLast(e => e.who === id && e.thought)?.thought; let fix = '';
   for (let n = 0; n < 3; n++) {
-    const { turn, why } = inspect(await ask(base + fix, `${NAME[id]}의 판단${n ? ' (다시)' : ''}`).catch(blocked), codes, mine, n ? '' : last, id); // 되풀이한 생각은 한 번만 다시 묻는다
+    const { turn, why } = inspect(await ask(base + fix, `${NAME[id]}의 판단${n ? ' (다시)' : ''}`).catch(blocked), codes, mine, n ? '' : last); // 되풀이한 생각은 한 번만 다시 묻는다
     if (turn) return turn;
     fix = `\n\n방금 네 답은 받아들일 수 없었다. 이유: ${why}. 그 점만 고쳐 다시 답한다.`;
   }
