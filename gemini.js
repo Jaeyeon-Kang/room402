@@ -4,9 +4,9 @@ const nap = ms => new Promise(r => setTimeout(r, ms));
 const ver = m => +(m.match(/gemini-([\d.]+)/)?.[1] ?? 0), lite = m => m.includes('-lite');
 
 async function call(key, path, body) {
-  let r; const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 120e3);
+  let r; const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 45e3);
   try { r = await fetch(BASE + path, { signal: stop.signal, method: body ? 'POST' : 'GET', headers: { 'x-goog-api-key': key, ...(body && { 'content-type': 'application/json' }) }, body: body && JSON.stringify(body) }); }
-  catch { throw stop.signal.aborted ? { code: 'overloaded', msg: '2분 동안 답이 없음' } : { code: 'network' }; }
+  catch { throw stop.signal.aborted ? { code: 'overloaded', msg: '45초 동안 답이 없음' } : { code: 'network' }; }
   finally { clearTimeout(timer); }
   const j = await r.json().catch(() => ({}));
   if (r.ok) return j;
