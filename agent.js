@@ -1,6 +1,6 @@
 // 한 사람의 머릿속. 방금까지 보고 들은 것만 가지고 지금 무엇을 할지 그 자리에서 정한다(Perceive → Think → Act).
 // 미리 써 두는 말은 없다. 대화를 이어 갈지, 끝낼지, 시작할지는 매번 본인이 정한다.
-import { NAME, ROOM, STAT, WD, facts, hhmm, weekday, isWeekend, DAY, HOUR } from './engine.js';
+import { NAME, ROOM, STAT, WD, facts, hhmm, weekday, isWeekend, DAY, HOUR, MIN } from './engine.js';
 import { inspect, similar } from './guard.js';
 
 const WHO = {
@@ -66,6 +66,8 @@ export function perceive(W, id) {
     here.push(same ? `${o}가 같은 방에 있다.${ot.asleep ? ' 자고 있다.' : ''}` : W.hears() ? `${o}는 ${S.door ? '닫힌 문 너머에' : `트여 있는 ${ROOM[ot.loc][0]}에`} 있다. 말하면 들린다.` : `${o}는 이 방에 없다. 여기서 말해도 들리지 않는다.`);
     if (S.tv && ['living', 'kitchen'].includes(me.loc)) here.push('거실 TV가 켜져 있다.'); if (S.washer) here.push('세탁기 돌아가는 소리가 난다.');
     if (['living', 'kitchen'].includes(me.loc)) here.push(`냉장고에는 ${S.fridge.length ? S.fridge.join(', ') + '이(가) 있다' : '아무것도 없다'}.`);
+    const ate = S.log.filter(e => e.who === id && e.act?.startsWith('eat:') && S.t - e.t < 8 * HOUR).map(e => `${hhmm(e.t)} ${e.act.slice(4)}`);
+    here.push(ate.length ? `지난 여덟 시간 동안 집에서 먹고 마신 것: ${ate.join(', ')}.` : '지난 여덟 시간 동안 집에서 먹은 것은 없다.');
     const hint = id === 'zen' ? W.hint() : null; if (hint) here.push(`${o} 쪽에서 귀에 들어온 것: ${hint}`);
   }
   return [
@@ -98,7 +100,25 @@ ${RULES}
 /** AI 회사의 안전 필터에 막힌 답은 빈 답으로 친다. 같은 순간에 영영 멈춰 있지 않게 하기 위해서다. */
 const blocked = e => { if (e?.code === 'refused') return null; throw e; };
 /** 한 순간의 결정. 답이 규칙에 걸리면 이유를 알려 주고 최대 2번 다시 묻는다. 그래도 안 되면 아무것도 하지 않은 것으로 친다. */
+/** 자는 사람에게는 깰지 말지만 묻는다. */
+function promptStir(W, id) {
+  const S = W.S, me = S.ag[id], e = S.log.find(x => x.n === me.stir.n), o = NAME[other(id)];
+  return `${WHO[id]}
+
+${block('네 상태', Object.entries(me.stats).map(([k, v]) => `- ${SCALE[k]}: ${level(v)}`))}
+
+[지금] ${hhmm(S.t)}. 너는 ${place(S, id, me.loc)}에서 ${Math.max(1, Math.round((S.t - me.sleptAt) / MIN))}분째 자고 있다.
+[방금 곁에서 난 기척] ${o}: ${[e.line && `"${e.line}"`, e.gesture && `(${e.gesture})`, e.text].filter(Boolean).join(' ')}
+
+[지금 할 수 있는 일]
+wake : 잠에서 깬다
+stay : 깨지 않고 계속 잔다
+
+작은 기척에는 계속 잘 수 있고, 큰 소리나 몸에 닿는 손길에는 깰 수 있다. 얼마나 깊이 잠들었는지도 생각한다. JSON 객체 하나로만 답한다.
+{"act": "wake" 또는 "stay"}`;
+}
 export async function decide(W, id, ask) {
+  if (W.S.ag[id].stir) return { act: (await ask(promptStir(W, id), `${NAME[id]}가 깰지`).catch(blocked))?.act === 'wake' ? 'wake' : 'stay' };
   const S = W.S, base = promptTurn(W, id), codes = W.options(id).map(o => o[0]), mine = S.log.filter(e => e.who === id && e.line).slice(-8).map(e => e.line); let fix = '';
   for (let n = 0; n < 3; n++) {
     const { turn, why } = inspect(await ask(base + fix, `${NAME[id]}의 판단${n ? ' (다시)' : ''}`).catch(blocked), codes, mine);

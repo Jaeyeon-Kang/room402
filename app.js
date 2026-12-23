@@ -1,4 +1,4 @@
-// 402호를 지켜보는 화면. 세계는 서버(live/run.mjs)에서 돌아가고, 여기서는 그 기록을 시각에 맞춰 보여 주기만 한다.
+// 402호를 지켜보는 화면. 세계는 서버(live/run.mjs)에서 돌아가고, 여기서는 그 기록을 바로 보여 주기만 한다.
 import { ROOM, World } from './engine.js';
 import { $, addScene, bubble, callsText, clearScenes, drawCalls, drawDiary, drawTalk, drawWorld, setTab, tab, toEnd, whenTab } from './view.js';
 
@@ -17,15 +17,14 @@ function catchUp() {
   for (const [, ev] of due) addScene(ev);
   if (due.length) { const [t, ev, s] = due.at(-1); at = t; drawWorld(world(ev, s)); if (due.length < 3) bubble(ev); }
   const heard = talk.filter(x => x[0] <= now).length; if (heard !== said) { said = heard; if (tab === 'talk') show('talk'); }
-  const next = data?.f.some(f => f[0] > now), quiet = at ? ago(now - at) : '', dots = '<p class="dots"><i></i><i></i><i></i></p>';
-  const html = lost && !data ? '<p>이야기를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.</p>' : !at ? `<div class="card wait">${dots}<p>402호의 첫날을 준비하고 있어요.<br>준비되면 저절로 시작돼요.</p></div>` : next ? dots + (quiet ? `<p>마지막 장면 ${quiet}</p>` : '') : '<p>다음 장면을 기다리고 있어요. 저절로 이어져요.</p>';
-  $('badge').hidden = !next;
+  const quiet = at ? ago(now - at) : '', dots = '<p class="dots"><i></i><i></i><i></i></p>', live = at && now - at < 10 * 60e3; $('badge').hidden = !live;
+  const html = lost && !data ? '<p>이야기를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.</p>' : !at ? `<div class="card wait">${dots}<p>402호의 첫날을 준비하고 있어요.<br>준비되면 저절로 시작돼요.</p></div>` : live ? dots + (quiet ? `<p>마지막 장면 ${quiet}</p>` : '') : `<p>마지막 장면 ${quiet}<br>서버가 깨어나기를 기다리고 있어요. 그사이 있었던 일이 이어서 나와요.</p>`;
   if ($('cta').dataset.v !== html) { $('cta').dataset.v = html; $('cta').innerHTML = html; }
 }
 function show(t, how) {
   if (t === 'talk') drawTalk(talk.filter(x => x[0] <= Date.now()).map(x => x.slice(1)), how);
   if (t === 'diary') drawDiary((data?.mem ?? []).filter(m => m.at <= Date.now()));
-  if (t === 'more') drawCalls(data?.calls ?? [], data ? (data.until > Date.now() ? '다음 장면들이 준비되어 있어요.' : '다음 장면을 기다리고 있어요.') : '');
+  if (t === 'more') drawCalls(data?.calls ?? [], data ? `마지막으로 진행된 때: ${ago(Date.now() - data.updated) || '방금'}` : '');
 }
 async function refresh() {
   const [d, k] = await Promise.all([get('live'), get('talk')]); lost = d === null;
@@ -46,7 +45,7 @@ $('talk').onclick = e => { if ('older' in e.target.dataset) show('talk', 'older'
 
 setTab('now'); whenTab(t => show(t, 'open')); drawWorld(World.fresh(() => 0).S); catchUp();
 refresh().then(() => { toEnd($('now')); if (tab !== 'now') show(tab, 'open'); });
-setInterval(catchUp, 1000); setInterval(refresh, 3 * 60e3);
+setInterval(catchUp, 1000); setInterval(refresh, 60e3);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { catchUp(); refresh(); } });
 
 // 새 버전이 올라오면 저절로 새로고침한다

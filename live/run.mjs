@@ -1,5 +1,5 @@
-// 백그라운드 실행기. 깃헙이 틈날 때마다 부른다. 세계를 한 순간씩 앞으로 돌리고, 매 순간 그 사람에게 무엇을 할지 묻는다.
-// 결과(state.json, live.json, talk.json)는 live 브랜치에 저장되고, 사이트는 그 기록을 시각에 맞춰 보여 준다.
+// 백그라운드 실행기. 깨어날 때마다 지난번에 멈춘 순간부터 지금까지를 한 순간씩 살게 한다. 지금보다 앞서 가지 않는다.
+// 결과(state.json, live.json, talk.json)는 live 브랜치에 저장되고, 사이트는 있는 그대로 바로 보여 준다.
 import fs from 'node:fs';
 import { World } from '../engine.js';
 import { closeDay, decide } from '../agent.js';
@@ -9,7 +9,7 @@ const { LLM_PROVIDER, LLM_MODELS, LLM_SAFETY } = process.env, llm = await import
 
 const DIR = process.env.LIVE_DIR ?? 'data', KEY = (process.env.LLM_API_KEY || process.env.GEMINI_API_KEY)?.trim();
 const WORLD = 8;               // 올리면 첫날부터 새로 시작한다
-const MIN = 60e3, AHEAD = 600 * MIN; // 깃헙 예약 실행은 몇 시간씩 밀리기도 해서, 끊기지 않게 이만큼 앞서 돌린다
+const MIN = 60e3;
 const LIMIT = (+process.env.LIVE_LIMIT || 16) * MIN; // 한 번 실행하는 최대 시간
 const say = t => console.log(new Date().toISOString().slice(11, 19), t);
 const read = (f, or) => { try { return JSON.parse(fs.readFileSync(`${DIR}/${f}.json`, 'utf8')); } catch { return or; } };
@@ -31,9 +31,11 @@ function pace(gap, how) {
 fs.mkdirSync(DIR, { recursive: true });
 if (!KEY) { say('GEMINI_API_KEY가 아직 없습니다. 저장소 설정의 Secrets에 넣으면 다음 실행부터 시작합니다.'); process.exit(0); }
 const old = read('state', null), keep = old?.world === WORLD;
-const st = keep ? old : { world: WORLD, S: World.fresh().S, at: 0, t: 0 }; // at: 마지막 장면이 보일 실제 시각, t: 그 장면의 이야기 속 시각
+const st = keep ? old : { world: WORLD, S: World.fresh().S, at: 0, t: 0 }; // at: 마지막 장면의 실제 시각, t: 그 장면의 이야기 속 시각
 const live = keep ? read('live', null) : { v: 2, f: [], mem: [], calls: [] }, talk = keep ? read('talk', []) : [];
 const W = new World(st.S), began = Date.now(); let turns = 0, error = null;
+if (st.at > began) { for (const x of [...live.f, ...talk]) x[0] = Math.min(x[0], began); for (const m of live.mem) m.at = Math.min(m.at, began); st.at = began; } // 앞서 가 있던 이야기는 지금 다 보여 준다
+if (st.at) st.at = Math.max(st.at, began - 12 * 60 * MIN); // 반나절 넘게 못 깨어났으면 그 앞은 건너뛴다
 W.onEvent = ev => {
   st.at = Math.round(Math.max(st.at + (st.t ? pace(ev.t - st.t, st.how) : 0), live.f.length ? 0 : Date.now())); st.t = ev.t; st.how = mode(W);
   live.f.push([st.at, pick(ev), snap(W.S)]);
@@ -42,11 +44,13 @@ W.onEvent = ev => {
 try {
   const list = LLM_MODELS ? LLM_MODELS.split(',').map(m => m.trim()) : await llm.models(KEY); if (!list.length) throw { code: 'no_model' };
   const ask = (p, what) => llm.ask({ key: KEY, list, safety }, p, { onLog: c => { live.calls.push({ ...c, what }); if (!c.ok) say(`실패 ${c.code} ${c.status ?? ''} ${c.model} ${c.msg ?? ''}`); }, onWait: s => say(`모두 붐벼서 ${s}초 기다림`) });
-  if (st.at < Date.now()) st.at = Date.now(); // 비어 있던 시간은 건너뛰고 지금부터 잇는다
-  while (st.at < Date.now() + AHEAD && Date.now() - began < LIMIT) {
+  while (Date.now() - began < LIMIT) {
     // 부탁이 실패하면 그 순간을 지어내지 않고, 다음 실행 때 같은 순간부터 다시 묻는다
     if (st.close) { await closeDay(W, st.close, ask); live.mem.push({ at: st.at, day: st.close }); say(`${st.close}일째를 돌아봄`); st.close = 0; continue; }
-    if (!st.turn) { const day = W.S.day; st.turn = W.advance(); if (!st.turn) { st.close = day; continue; } }
+    if (!st.turn) {
+      const next = Math.min(W.S.ag.zen.wake, W.S.ag.kai.wake, W.due()[0]); if (st.t && st.at + pace(next - st.t, st.how) > Date.now()) { say('지금까지 따라잡음'); break; } // 아직 오지 않은 순간은 정하지 않는다
+      const day = W.S.day; st.turn = W.advance(); if (!st.turn) { st.close = day; continue; }
+    }
     const turn = await decide(W, st.turn, ask); W.resolve(st.turn, turn); st.turn = null; st.how = mode(W); turns++;
     if (live.f.length) live.f.at(-1)[2] = snap(W.S);
   }
@@ -54,5 +58,5 @@ try {
 for (const m of live.mem) Object.assign(m, (({ facts, zen, kai }) => ({ facts, zen, kai }))(W.S.mem.find(x => x.day === m.day) ?? m));
 live.f = live.f.filter(f => f[0] > Date.now() - 14 * 60 * MIN).slice(-900); live.mem = live.mem.slice(-90); live.calls = live.calls.slice(-80); live.updated = Date.now(); live.until = st.at;
 st.S = W.S; write('state', st); write('live', live); write('talk', talk.slice(-6000));
-say(`판단 ${turns}번, 이야기 속 ${W.S.day}일째 ${new Date(W.S.t).toISOString().slice(11, 16)}, 앞으로 ${Math.max(0, Math.round((st.at - Date.now()) / MIN))}분 치`);
+say(`판단 ${turns}번, 이야기 속 ${W.S.day}일째 ${new Date(W.S.t).toISOString().slice(11, 16)}`);
 process.exit(0);

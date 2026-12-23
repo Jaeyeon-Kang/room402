@@ -96,11 +96,7 @@ export class World {
       const [at, run, stop] = this.due();
       if (at <= me.wake) { S.t = at; run(); if (stop) return null; continue; }
       S.t = me.wake;
-      if (me.asleep) {
-        me.asleep = false; if (id === 'kai') this.adjust('fatigue', -Math.min(Math.round((S.t - me.sleptAt) / HOUR * 4), Math.max(0, me.stats.fatigue - STAT.fatigue[2]))); // 잔 만큼, 기준선까지 피로가 풀린다
-        this.emit(id, me.loc, 'wake', '잠에서 깼다.', this.awakeIn(me.loc));
-        if (id === 'kai' && me.stats.fear > 60 && this.R() < .15) this.recall('kai', 1);
-      }
+      if (me.asleep) { if (me.stir) return id; this.wakeUp(id); }
       if (id === 'kai') { this.fireSpike(); if (me.stats.fear > 80) this.recall('kai', S.pastSeen.kai.includes(1) ? 0 : 1); }
       this.rollEnv();
       return id;
@@ -149,7 +145,7 @@ export class World {
   dropChore(c) { const had = this.S.chores.includes(c); this.S.chores = this.S.chores.filter(x => x !== c); return had; }
   bedtime() { for (const id of ['zen', 'kai']) if (!this.S.ag[id].out && !this.S.ag[id].asleep) { this.fallAsleep(id); this.emit(id, this.S.ag[id].loc, 'sleep', '잠들었다.', this.awakeIn(this.S.ag[id].loc)); } }
   leave(id, out) {
-    const S = this.S, a = S.ag[id]; this.place(id, 'out'); a.asleep = false; a.out = out;
+    const S = this.S, a = S.ag[id]; this.place(id, 'out'); a.asleep = false; a.stir = null; a.out = out;
     a.wake = out.work && a.phoneAt > S.t && a.phoneAt < out.back ? a.phoneAt : out.back;
   }
   comeHome(id) {
@@ -195,7 +191,7 @@ export class World {
     const S = this.S, a = S.ag[id], o = other(id), b = S.ag[o], h = hour(S), L = [];
     if (a.out) return [['text', '문자를 보낸다'], ['quiet', '휴대폰을 그냥 넣는다']];
     const near = this.hears(), room = r => (r === id ? '내 방' : ROOM[r][0]), add = (c, t, r) => L.push([c, t + (r && r !== a.loc ? ` (${room(r)}에 가서)` : '')]);
-    if (near) add('say', '말한다');
+    if (near) add('say', '말한다'); else if (b.asleep && b.loc === a.loc) add('say', `자고 있는 ${NAME[o]}에게 말한다`);
     add('quiet', near ? '말하지 않고 그대로 있는다' : '그대로 있는다');
     for (const c of S.chores) if (c !== 'groceries' && !(c === 'laundry' && S.washer)) add(c, CHORE[c][0], CHORE[c][1]);
     for (const t of a.tasks) if (t.left) add('work', `${t.title} 하기`, id);
@@ -215,6 +211,11 @@ export class World {
   /** turn: { act, line, gesture, thought, tag, mood, minutes, remember }. minutes는 본인이 정한 '다음에 고개를 들 때까지'의 시간이다. */
   resolve(id, turn) {
     const S = this.S, me = S.ag[id], o = other(id), ot = S.ag[o], from = me.loc, before = this.hears(); S.turns++;
+    if (me.stir) { // 자다가 곁의 소리나 손길에 깰지 말지 정했다
+      const { n, wake } = me.stir, e = S.log.find(x => x.n === n); me.stir = null;
+      if (turn.act !== 'wake') { me.wake = Math.max(wake, S.t + MIN); return; }
+      e.seen = ['zen', 'kai']; this.wakeUp(id); me.wake = S.t + 5e3; if (e.type === 'knock') S.door = { zen: S.ag.zen.loc, kai: S.ag.kai.loc }; return;
+    }
     const [act, arg] = turn.act.split(':'), wait = (a, b) => clamp(Math.round(Number(turn.minutes) || 15), a, b) * MIN;
     if (turn.remember) { S.notes[id] = [...S.notes[id].filter(x => similar(x.text, turn.remember) < .5), { t: S.t, day: S.day, text: turn.remember }].slice(-60); }
     if (act === 'text' || me.out) {
@@ -246,11 +247,14 @@ export class World {
     }
     // 말은 나가기 전이나 들어선 뒤에 들리면 상대에게 닿는다. 아무도 못 들으면 혼잣말이다
     const near = this.hears(), heard = !!turn.line && (before || near || (act === 'knock' && noticed));
-    if (turn.line && !heard && type !== 'blocked') type = type === 'speak' || type === 'interact' ? 'mutter' : type;
+    if (turn.line && !heard && type !== 'blocked') type = type === 'interact' ? 'mutter' : type;
     if (act === 'say' && !turn.line) type = 'ignore'; if (act === 'quiet' && !turn.line) type = 'ignore';
     if (type === 'ignore' && !turn.gesture) text = before ? '아무 말도 하지 않았다.' : null;
     const sees = !ot.asleep && !ot.out && (before || near || ot.loc === from || ot.loc === me.loc);
-    this.record(id, turn, { type, line: turn.line ?? null, text, seen: heard || noticed || sees ? ['zen', 'kai'] : [id], act: turn.act, heard });
+    const ev = this.record(id, turn, { type, line: turn.line ?? null, text, seen: heard || noticed || sees ? ['zen', 'kai'] : [id], act: turn.act, heard });
+    // 자는 사람에게 닿을 만한 말, 동작, 노크였으면 깰지 말지 그 사람에게 묻는다
+    const beside = [from, me.loc].includes(ot.loc), open = r => ['living', 'kitchen', 'entrance'].includes(r);
+    if (ot.asleep && !me.asleep && ((beside && (turn.line || turn.gesture)) || (turn.line && open(ot.loc) && open(me.loc)) || (act === 'knock' && ot.loc === o) || (type === 'blocked' && arg === ot.loc))) { ot.stir = { n: ev.n, wake: ot.stir?.wake ?? ot.wake }; ot.wake = S.t + this.int(5, 20) * 1e3; }
     if (moved || me.out || me.asleep) S.door = null;
     // 다음에 누가 언제 깨어나는가
     const soon = (a, b) => { ot.wake = Math.min(ot.wake, S.t + this.int(a, b) * 1e3); };
@@ -280,6 +284,12 @@ export class World {
     if (act === 'lock') return '방문을 잠갔다.'; if (act === 'unlock') return '방문을 열어 두었다.';
     if (act === 'shower') { me.washed = true; return '문을 잠그고 샤워를 했다.'; }
     return '';
+  }
+  wakeUp(id) {
+    const S = this.S, me = S.ag[id]; me.asleep = false;
+    if (id === 'kai') this.adjust('fatigue', -Math.min(Math.round((S.t - me.sleptAt) / HOUR * 4), Math.max(0, me.stats.fatigue - STAT.fatigue[2]))); // 잔 만큼, 기준선까지 피로가 풀린다
+    this.emit(id, me.loc, 'wake', '잠에서 깼다.', this.awakeIn(me.loc));
+    if (id === 'kai' && me.stats.fear > 60 && this.R() < .15) this.recall('kai', 1);
   }
   fallAsleep(id, sofa) {
     const S = this.S, a = S.ag[id];

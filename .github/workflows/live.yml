@@ -2,7 +2,7 @@ name: 402호 계속 돌리기
 
 on:
   schedule:
-    - cron: '7,37 * * * *'
+    - cron: '3-59/10 * * * *'
   workflow_dispatch:
   push:
     branches: [main]
@@ -46,8 +46,8 @@ jobs:
             git -C data -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -q -m "이야기 갱신"
             git -C data push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" live
           }
-          # 화면이 오래 멈추지 않도록 2분마다 저장한다. 충분히 앞섰으면 일찍 끝낸다
+          # 2분마다 저장해서 진행된 데까지 바로 보이게 한다. 지금까지 따라잡았으면 끝낸다
           for n in 1 2 3 4 5 6 7 8; do
             LIVE_LIMIT=2 node live/run.mjs | tee log.txt; save
-            grep -q '앞으로 6[0-9][0-9]분' log.txt && break
+            grep -q '따라잡음' log.txt && break
           done
