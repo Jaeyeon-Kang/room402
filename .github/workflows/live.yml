@@ -29,8 +29,7 @@ jobs:
           if git fetch --depth=1 origin live; then
             for f in state live talk; do git show FETCH_HEAD:$f.json > data/$f.json; done
           fi
-      - name: 다음 이야기 쓰기
-        id: write
+      - name: 다음 이야기 쓰고 저장하기
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
@@ -38,13 +37,15 @@ jobs:
           LLM_MODELS: ${{ vars.LLM_MODELS }}
           LLM_SAFETY: ${{ vars.LLM_SAFETY }}
           LIVE_DIR: data
-        run: node live/run.mjs
-      - name: 저장하기
-        if: steps.write.outputs.changed == 'true'
         run: |
-          cp vercel.json data/
-          cd data
-          git init -q -b live
-          git add .
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -q -m "이야기 갱신"
-          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" live
+          save() {
+            [ -f data/live.json ] || return 0
+            cp vercel.json data/
+            git -C data init -q -b live
+            git -C data add .
+            git -C data -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -q -m "이야기 갱신"
+            git -C data push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" live
+          }
+          # 새로 시작했을 때 화면이 금방 바뀌도록 1분만 돌리고 먼저 저장한 뒤 이어서 돌린다
+          LIVE_LIMIT=1 node live/run.mjs; save
+          node live/run.mjs; save

@@ -99,9 +99,9 @@ ${RULES}
 const blocked = e => { if (e?.code === 'refused') return null; throw e; };
 /** 한 순간의 결정. 답이 규칙에 걸리면 이유를 알려 주고 최대 2번 다시 묻는다. 그래도 안 되면 아무것도 하지 않은 것으로 친다. */
 export async function decide(W, id, ask) {
-  const S = W.S, base = promptTurn(W, id), codes = W.options(id).map(o => o[0]), mine = S.log.filter(e => e.who === id && e.line).slice(-8).map(e => e.line), last = S.log.findLast(e => e.who === id && e.thought)?.thought; let fix = '';
+  const S = W.S, base = promptTurn(W, id), codes = W.options(id).map(o => o[0]), mine = S.log.filter(e => e.who === id && e.line).slice(-8).map(e => e.line); let fix = '';
   for (let n = 0; n < 3; n++) {
-    const { turn, why } = inspect(await ask(base + fix, `${NAME[id]}의 판단${n ? ' (다시)' : ''}`).catch(blocked), codes, mine, n ? '' : last); // 되풀이한 생각은 한 번만 다시 묻는다
+    const { turn, why } = inspect(await ask(base + fix, `${NAME[id]}의 판단${n ? ' (다시)' : ''}`).catch(blocked), codes, mine);
     if (turn) return turn;
     fix = `\n\n방금 네 답은 받아들일 수 없었다. 이유: ${why}. 그 점만 고쳐 다시 답한다.`;
   }

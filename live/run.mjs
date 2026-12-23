@@ -8,9 +8,9 @@ import { closeDay, decide } from '../agent.js';
 const { LLM_PROVIDER, LLM_MODELS, LLM_SAFETY } = process.env, llm = await import(`../${LLM_PROVIDER || 'gemini'}.js`), safety = LLM_SAFETY ? JSON.parse(LLM_SAFETY) : undefined;
 
 const DIR = process.env.LIVE_DIR ?? 'data', KEY = (process.env.LLM_API_KEY || process.env.GEMINI_API_KEY)?.trim();
-const WORLD = 7;               // 올리면 첫날부터 새로 시작한다
+const WORLD = 8;               // 올리면 첫날부터 새로 시작한다
 const MIN = 60e3, AHEAD = 600 * MIN; // 깃헙 예약 실행은 몇 시간씩 밀리기도 해서, 끊기지 않게 이만큼 앞서 돌린다
-const LIMIT = 16 * MIN;        // 한 번 실행하는 최대 시간
+const LIMIT = (+process.env.LIVE_LIMIT || 16) * MIN; // 한 번 실행하는 최대 시간
 const say = t => console.log(new Date().toISOString().slice(11, 19), t);
 const read = (f, or) => { try { return JSON.parse(fs.readFileSync(`${DIR}/${f}.json`, 'utf8')); } catch { return or; } };
 const write = (f, v) => fs.writeFileSync(`${DIR}/${f}.json`, JSON.stringify(v));
@@ -55,5 +55,4 @@ for (const m of live.mem) Object.assign(m, (({ facts, zen, kai }) => ({ facts, z
 live.f = live.f.filter(f => f[0] > Date.now() - 14 * 60 * MIN).slice(-900); live.mem = live.mem.slice(-90); live.calls = live.calls.slice(-80); live.updated = Date.now(); live.until = st.at;
 st.S = W.S; write('state', st); write('live', live); write('talk', talk.slice(-6000));
 say(`판단 ${turns}번, 이야기 속 ${W.S.day}일째 ${new Date(W.S.t).toISOString().slice(11, 16)}, 앞으로 ${Math.max(0, Math.round((st.at - Date.now()) / MIN))}분 치`);
-if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, 'changed=true\n');
 process.exit(0);
