@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>402호 관찰</title>
-<meta name="claude:search" content="두 사람이 함께 사는 아파트 402호의 하루를 지켜보는 생활 시뮬레이션. 평면도에서 두 사람이 방을 오가고, 대화와 행동이 실시간 로그로 쌓인다. 재생과 일시정지, 속마음 보기, 스탯 게이지, 정전과 폭우 같은 환경 개입, 날짜별 일기가 있다. 정해진 대사가 나오는 샘플 모드와, AI가 두 사람이 되어 직접 말하는 AI 모드가 있다. 멀티 에이전트, 생활 시뮬레이터, 관찰 게임.">
+<meta name="claude:search" content="두 사람이 함께 사는 아파트 402호의 하루를 지켜보는 생활 시뮬레이션. 시작을 누르면 AI가 두 사람이 되어 말하고 움직인다. 평면도에서 방을 오가고, 대화와 속마음이 로그로 쌓이고, 하루가 끝나면 각자의 일기가 남는다. 멀티 에이전트, 생활 시뮬레이터, 관찰 게임.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
 <style>
@@ -26,11 +26,11 @@ button,select{font-family:inherit;font-size:16px;font-weight:500;line-height:1.2
 .top{display:flex;align-items:center;gap:6px 18px;flex-wrap:wrap;padding:10px max(16px,2vw);border-bottom:3px solid var(--ink);background:var(--bg)}
 .top h1{font-size:32px}
 #clock{font-weight:700;font-variant-numeric:tabular-nums}
-#save{color:var(--soft);font-size:14px;margin-inline-start:auto}
+#diary{margin-inline-start:auto}
 main{flex:1;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);min-height:0}
 #left{overflow-y:auto}
 </style>
-<claude-header class="top"><h1>402호</h1><span id="clock">Day 1</span><span id="save" role="status"></span></claude-header>
+<header class="top"><h1>402호</h1><span id="clock">Day 1</span><button id="diary">일기</button><button id="set">설정</button></header>
 <main>
 <div id="left">
 <style>
@@ -51,34 +51,16 @@ main{flex:1;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);min
 </style>
 <section id="sky" aria-label="402호 평면도"><div id="plan"><svg viewBox="0 0 640 420" role="img" aria-label="거실, 주방, 두 사람의 방, 욕실, 현관이 있는 평면도"></svg><div id="tz" class="tok" title="젠이츠">⚡</div><div id="tk" class="tok" title="카이가쿠">🌩️</div><div id="say" hidden></div></div></section>
 <style>
-#obs{padding:22px max(16px,2vw) 30px;display:grid;gap:26px}
-.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:22px 34px}
-.who h2{display:flex;align-items:center;gap:8px;margin-bottom:10px}
-.who.z h2{color:var(--zen)}.who.k h2{color:var(--kai)}
-.g{display:grid;grid-template-columns:6.2em 1fr 2.2em;gap:10px;align-items:center;margin:7px 0}
+#stats{padding:20px max(16px,2vw) 26px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:18px 34px}
+.who h2{margin-bottom:8px}.who.z h2{color:var(--zen)}.who.k h2{color:var(--kai)}
+.g{display:grid;grid-template-columns:5em 1fr 2.2em;gap:10px;align-items:center;margin:7px 0}
 .g b{text-align:end;font-variant-numeric:tabular-nums}
-.bar{position:relative;height:14px;background:var(--dim)}.bar i{display:block;height:100%;transition:width .5s}.z .bar i{background:var(--zen)}.k .bar i{background:var(--kai)}
-.bar u{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--red)}
-.note{color:var(--soft);font-size:14px;margin:8px 0 0}
-#todo{margin:8px 0 0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:6px}
-#todo li{background:var(--panel);padding:4px 10px;font-size:15px}
-.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
-#reset.sure{background:var(--red);color:var(--bg);border-color:var(--red)}
+.bar{height:14px;background:var(--dim)}.bar i{display:block;height:100%;transition:width .5s}.z .bar i{background:var(--zen)}.k .bar i{background:var(--kai)}
 </style>
-<section id="obs">
-<div class="pair" id="stats"></div>
-<div class="pair">
-<div><h2>밀린 일</h2><ul id="todo"></ul></div>
-<div><h2>환경 개입</h2><div class="row" id="env"></div><p class="note" id="envnote">집에 깨어 있는 사람이 있을 때 알아차립니다.</p></div>
-</div>
-<div class="row"><button id="mem">날짜별 기억과 일기</button><button id="reset">초기화</button></div>
-</section>
+<section id="stats" aria-label="두 사람의 상태"></section>
 </div>
 <style>
 #right{display:flex;flex-direction:column;border-inline-start:3px solid var(--ink);min-height:0;background:var(--bg)}
-#lh{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
-#lh label{margin-inline-start:auto;display:flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
-#lh input{width:20px;height:20px;accent-color:var(--red)}
 #log{flex:1;overflow-y:auto;margin:0;padding:12px 16px 20px;list-style:none;overscroll-behavior:contain}
 #log li{padding:9px 0}
 #log .e{display:grid;grid-template-columns:3.1em 1fr;gap:10px}
@@ -94,52 +76,33 @@ main{flex:1;display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);min
 #log .x{color:var(--red)}
 #log .pill{text-align:center}#log .pill span{display:inline-block;background:var(--ink);color:var(--bg);border-radius:99px;padding:3px 14px;font-size:14px}
 #log .day{border-top:3px solid var(--ink);margin-top:14px;padding-top:12px;font:400 20px/1.2 "Black Han Sans","IBM Plex Sans KR",sans-serif}
-#wait{padding:8px 16px;background:var(--panel);font-size:15px}
-#wait[hidden]{display:none}
-#wait b{color:var(--red)}
+#start{margin:auto;padding:24px 20px;max-width:460px;width:100%}
+#start[hidden]{display:none}#start h2{font-size:28px;line-height:1.2}#start p{margin:10px 0 0}#start ol{margin:14px 0 0;padding-inline-start:1.3em}#start li{margin:6px 0}#start a{color:var(--kai);font-weight:700}
+#start label{display:block;margin-top:16px;font-weight:700}#start input{display:block;width:100%;margin:6px 0 10px;font-family:inherit;font-size:16px;min-height:48px;padding:0 12px;border:2px solid var(--ink);border-radius:4px;background:var(--bg);color:inherit}
+.go{background:var(--red);border-color:var(--red);color:var(--bg);font-weight:700;font-size:18px;min-height:50px;width:100%}@media(hover:hover){.go:hover:not(:disabled){background:var(--ink)!important;border-color:var(--ink)}}
+#kmsg{color:var(--red);font-weight:700}#kmsg:empty{display:none}.note{color:var(--soft);font-size:14px}
 </style>
 <section id="right" aria-label="실시간 로그">
-<div id="lh"><h2>실시간 로그</h2><label><input type="checkbox" id="secret" checked>속마음 보기</label></div>
+<div id="start" hidden></div>
 <ol id="log" tabindex="0"></ol>
-<div id="wait" role="status" hidden></div>
 </section>
 </main>
 <style>
-#ctl{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px max(16px,2vw);border-top:3px solid var(--ink);background:var(--bg);position:sticky;bottom:0;z-index:5}
-#play{background:var(--red);border-color:var(--red);color:var(--bg);font-weight:700;font-size:17px;min-width:9.5em}
-@media(hover:hover){#play:hover:not(:disabled){background:var(--ink);border-color:var(--ink)}#mode [aria-pressed=true]:hover:not(:disabled){background:var(--ink)}}
-#mode{display:flex;margin-inline-start:auto;border:2px solid var(--ink);border-radius:4px;overflow:hidden}
-#mode button{border:0;border-radius:0;min-height:42px}#mode [aria-pressed=true]{background:var(--ink);color:var(--bg)}
-#modenote{flex-basis:100%;color:var(--soft);font-size:14px;margin:0;line-height:1.4}
+#ctl{display:flex;align-items:center;gap:16px;padding:10px max(16px,2vw);border-top:3px solid var(--ink);background:var(--bg);position:sticky;bottom:0;z-index:5}
+#ctl[hidden]{display:none}#play{width:auto;min-width:9em}#wait{margin:0;line-height:1.4}#wait b{color:var(--red)}
 dialog{border:3px solid var(--ink);border-radius:4px;background:var(--bg);color:var(--ink);width:min(760px,calc(100vw - 24px));max-height:86dvh;padding:0;overflow:hidden}
 dialog[open]{display:flex;flex-direction:column}dialog::backdrop{background:#0009}
 .mh{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:3px solid var(--ink)}
 #days{overflow-y:auto;padding:4px 16px 20px}
 .dy{padding:16px 0;border-bottom:1px solid var(--line)}.dy h3{margin:0 0 6px;font-size:18px}.dy ul{margin:0 0 10px;padding-inline-start:1.2em}
 .di{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px}.di p{margin:0;background:var(--panel);padding:9px 12px}.di b{display:block;font-size:14px}.di .z b{color:var(--zen)}.di .k b{color:var(--kai)}
-@media(max-width:899px){html,body{height:auto}main{display:block}#left{overflow:visible;display:contents}main{display:flex;flex-direction:column}#sky{order:1;padding-block:14px 18px}#right{order:2;border:0;border-block:3px solid var(--ink)}#log{height:max(280px,calc(100dvh - 570px));flex:none}#obs{order:3}.tok{width:32px;height:32px;margin:-16px 0 0 -16px;font-size:17px}
-#ctl button,#ctl select{padding:0 10px;font-size:15px}#play{min-width:0;flex:1}#mode{margin:0;flex-basis:100%}#mode button{flex:1}#save{flex-basis:100%;margin:0}#save:empty{display:none}}
+@media(max-width:899px){html,body{height:auto}main{display:block}#left{overflow:visible;display:contents}main{display:flex;flex-direction:column}#sky{order:1;padding-block:14px 18px}#right{order:2;border:0;border-block:3px solid var(--ink)}#log{height:max(320px,calc(100dvh - 430px));flex:none}#stats{order:3}.tok{width:32px;height:32px;margin:-16px 0 0 -16px;font-size:17px}
+#play{min-width:7.5em}.top{gap:6px 10px}.top button{padding:0 11px}}
 </style>
-<div id="ctl">
-<button id="play">일시정지</button><button id="step">1턴</button><button id="next">다음 날</button>
-<select id="speed" aria-label="속도"><option value="4000">느리게</option><option value="1800" selected>보통</option><option value="500">빠르게</option><option value="60">아주 빠르게</option></select>
-<div id="mode" role="group" aria-label="모드"><button data-m="lib">샘플 모드</button><button data-m="ai">AI 모드</button></div><button id="conn" hidden>AI 연결</button>
-<p id="modenote"></p>
-</div>
-<dialog id="dlg" aria-label="날짜별 기억과 일기"><div class="mh"><h2>날짜별 기억과 일기</h2><button id="close">닫기</button></div><div id="days"></div></dialog>
-<style>
-#key{padding:0 0 18px;overflow-y:auto}#key ol{margin:14px 16px;padding-inline-start:1.3em}#key li{margin:6px 0}#key a{color:var(--kai);font-weight:700}
-#key label[hidden]{display:none!important}#key label{display:block;margin:12px 16px 0;font-weight:700}#key input,#key select{display:block;width:100%;margin-top:5px;font:400 16px/1.2 inherit;font-family:inherit;min-height:46px;padding:0 12px;border:2px solid var(--ink);border-radius:4px;background:var(--bg);color:inherit}
-#key .row,#key .note{margin:12px 16px 0}#kmsg{margin:12px 16px 0;font-weight:700}#kmsg.bad{color:var(--red)}#kmsg:empty{display:none}#kok{background:var(--red);border-color:var(--red);color:var(--bg)}
-</style>
-<dialog id="kdlg" aria-label="AI 연결"><div class="mh"><h2>AI 연결</h2><button id="kclose">닫기</button></div><form id="key" autocomplete="off">
-<ol><li><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">구글 AI Studio 키 페이지</a>를 열고 구글 계정으로 로그인합니다.</li><li>목록에 있는 키를 복사합니다. 없으면 Create API key를 눌러 만듭니다.</li><li>아래에 붙여 넣고 연결을 누릅니다.</li></ol>
-<label for="gkey">Gemini API 키<input id="gkey" type="password" autocomplete="off" spellcheck="false"></label>
-<label for="gmodel" id="gml" hidden>모델<select id="gmodel"></select></label>
-<p id="kmsg" role="status"></p>
-<div class="row"><button id="kok" type="submit">연결</button><button id="kdel" type="button" hidden>키 지우기</button></div>
-<p class="note">키는 이 브라우저에만 저장되고 구글로만 전송됩니다. 공용 컴퓨터에서는 쓰고 나서 지우세요. 무료로 쓰는 동안에는 구글이 주고받은 내용을 제품 개선에 쓸 수 있습니다.</p>
-</form></dialog>
+<div id="ctl" hidden><button id="play" class="go">시작</button><p id="wait" role="status"></p></div>
+<dialog id="dlg" aria-label="일기"><div class="mh"><h2>일기</h2><button data-x>닫기</button></div><div id="days"></div></dialog>
+<style>#opt{padding:6px 16px 20px}#opt>*{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:60px;border-bottom:1px solid var(--line)}#opt>[hidden]{display:none}#opt input{width:24px;height:24px;accent-color:var(--red)}#reset.sure{background:var(--red);color:var(--bg);border-color:var(--red)}</style>
+<dialog id="sdlg" aria-label="설정"><div class="mh"><h2>설정</h2><button data-x>닫기</button></div><div id="opt"><label>속마음 보기<input type="checkbox" id="secret" checked></label><div id="krow" hidden><span>제미나이 키</span><button id="kdel">키 지우기</button></div><div><span>기록을 모두 지우고 Day 1로</span><button id="reset">처음부터</button></div></div></dialog>
 <script type="module" src="app.js"></script>
 </body>
 </html>

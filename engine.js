@@ -1,4 +1,4 @@
-// 402호 GM. 순수 코드로 시간, 공간, 스탯을 확정한다. Claude 호출은 없다.
+// 402호 GM. 순수 코드로 시간, 공간, 스탯을 확정한다. AI 호출은 없다.
 export const MIN = 60e3, HOUR = 60 * MIN, DAY = 24 * HOUR;
 export const NAME = { zen: '젠이츠', kai: '카이가쿠', sys: '시스템' };
 export const ROOM = {
@@ -9,7 +9,7 @@ export const WD = '일월화수목금토';
 const PRIVATE = ['zen', 'kai', 'bath'];
 // [주인, 이름, 초기값이자 기준선, 턴당 제한, 하루 상한]
 export const STAT = {
-  trust: ['kai', '경계 해제', 20, 3, 8], fear: ['kai', '방어', 40, 8, 25], fatigue: ['kai', '피로', 30, 8, 25],
+  trust: ['kai', '마음 열림', 20, 3, 8], fear: ['kai', '경계심', 40, 8, 25], fatigue: ['kai', '피로', 30, 8, 25],
   obsession: ['zen', '집착', 35, 3, 8], restraint: ['zen', '자제력', 75, 8, 25], assurance: ['zen', '안도', 25, 3, 8],
 };
 const SLOW = ['trust', 'obsession', 'assurance'];

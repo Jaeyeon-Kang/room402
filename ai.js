@@ -1,8 +1,7 @@
-// AI 모드: 재생을 누를 때마다 Claude에게 가상 하루치를 부탁한다.
+// 가상 하루가 시작될 때마다 AI에게 두 사람의 하루치를 부탁한다.
 // 두 사람은 서로 다른 호출로 쓰고, 상대에게는 말과 겉으로 보이는 동작만 넘긴다.
 //   1회차: 각자 오늘 할 일과 먼저 건넬 말   2회차: 상대의 말에 대한 각자의 반응   3회차: 그 반응에 되받는 말
-import { ACT, NAME, ROOM, STAT, WD, hhmm, slot, weekday, visibleTo, choreName, isWeekend } from './engine.js';
-import { chooseAct, nearby } from './lines.js';
+import { ACT, NAME, ROOM, STAT, WD, hhmm, slot, weekday, visibleTo, choreName, isWeekend, hour } from './engine.js';
 import { clean, silence } from './guard.js';
 
 const RULES = `너는 긴 관찰 시뮬레이션 속의 한 사람이다. 대화를 이끌어 주는 조수가 아니라, 밀린 일과 피로가 먼저인 생활인으로 쓴다.
@@ -86,6 +85,23 @@ export function promptFollow(E, id, open) {
 ${list.join('\n')}
 
 JSON 배열 하나만 답한다: [{"n": 번호, "do": "speak"|"ignore"|"leave", "line": 말 또는 null, ${item(id)}}, ...]`;
+}
+
+/** 이 행동을 하러 가면 거실이나 주방에 나와 있는 상대와 마주치는가 */
+export const nearby = (S, id, act) => { const b = S.ag[id === 'zen' ? 'kai' : 'zen']; return !b.asleep && ['living', 'kitchen'].includes(b.loc) && ACT[act]?.[1] === b.loc; };
+/** 상황에 맞는 행동을 고르는 가중치. AI가 짠 계획이 바닥났을 때 쓴다. */
+export function chooseAct(S, id, opts) {
+  const a = S.ag[id], kai = id === 'kai', h = hour(S), tired = S.ag.kai.stats.fatigue, chore = kai ? 1 : 5;
+  const w = {
+    dishes: chore, trash: chore, laundry: chore, hang: chore, bills: 3, microwave: h > 9 && h < 20 ? 2 : .3, groceries: kai ? .7 : 4, package: 3,
+    work: kai ? 5 : 3, eat: 3, tv: S.tv === (h >= 23) ? 2 : .4, sofa: 3, rest: kai ? 3 + tired / 30 : 2, lock: kai ? S.ag.kai.stats.fear / 22 : .2,
+    shower: h >= 21 || h < 9 ? 4 : 1, knock: kai ? .2 : 1.2, visit: kai ? .15 : .7, walk: .6, sleep: h < 5 ? 14 : 6 + (kai ? tired / 12 : 0),
+  };
+  if (a.loc === id && a.stats.fear > 65) w.rest += 4;
+  // 젠이츠는 형이 나와 있는 방에 볼일이 생기는 편이다
+  if (!kai) for (const o of opts) if (nearby(S, id, o)) w[o] = (w[o] ?? 1) * 3;
+  let n = Math.random() * opts.reduce((s, o) => s + (w[o] ?? 1), 0);
+  return opts.find(o => (n -= w[o] ?? 1) <= 0) ?? 'rest';
 }
 
 export class AiMind {
