@@ -37,10 +37,13 @@ export const ENV = {
   package: ['entrance', '문 앞에 택배 상자가 놓여 있다.', 5], bill: ['entrance', '우편함에 가스요금 고지서가 들어 있다.', 14],
   water: ['entrance', '단수 공지가 붙어 있다. 내일 오전 10시부터 두 시간.', 14], blackout: ['living', '순간 정전으로 조명과 가전이 꺼졌다. 전기는 곧 돌아왔다.', 14],
 };
+// 집안일: 이름, 장소, 끝냈을 때 쓰는 문장
 const CHORE = {
-  dishes: ['설거지', 'kitchen'], trash: ['분리수거 내놓기', 'entrance'], laundry: ['빨래 돌리기', 'bath'], hang: ['빨래 널기', 'living'],
-  bills: ['공과금 정산', 'living'], microwave: ['고장 난 전자레인지 수리 접수', 'kitchen'], groceries: ['장보기', 'out'], package: ['택배 상자 뜯기', 'entrance'],
+  dishes: ['설거지', 'kitchen', '설거지를 했다.'], trash: ['분리수거 내놓기', 'entrance', '분리수거를 내놓았다.'], laundry: ['빨래 돌리기', 'bath', '세탁기를 돌렸다.'],
+  hang: ['빨래 널기', 'living', '빨래를 널었다.'], bills: ['공과금 정산', 'living', '공과금을 정산했다.'], microwave: ['고장 난 전자레인지 수리 접수', 'kitchen', '전자레인지 수리를 접수했다.'],
+  groceries: ['장보기', 'out', ''], package: ['택배 상자 뜯기', 'entrance', '택배 상자를 뜯었다.'],
 };
+const eul = w => w + ((w.charCodeAt(w.length - 1) - 0xAC00) % 28 ? '을' : '를');
 export const choreName = c => CHORE[c][0];
 // 에이전트가 고를 수 있는 행동: 이름, 장소('own'은 자기 방, 'other'는 상대 방)
 export const ACT = {
@@ -72,7 +75,7 @@ export class Engine {
     });
     const S = {
       v: 1, day: 1, t, weather: '맑음', rooms: Object.fromEntries(Object.keys(ROOM).filter(r => r !== 'out').map(r => [r, { light: false, locked: false }])),
-      ag: { zen: ag('zen'), kai: ag('kai') }, fridge: ['계란', '두부', '맥주', '우유', '대파'], tv: false, washer: null, chores: ['microwave'],
+      ag: { zen: ag('zen'), kai: ag('kai') }, fridge: ['계란', '두부', '맥주', '우유', '김치'], tv: false, washer: null, chores: ['microwave'],
       streak: 0, talk: null, mail: null, phone: null, env: {}, fired: [], armed: { 40: true, 70: true }, queue: [], pastAt: {}, log: [], mem: [], seq: 0, turns: 0,
     };
     const E = new Engine(S, R); E.plan(); return E;
@@ -107,7 +110,7 @@ export class Engine {
     for (const id of ['zen', 'kai']) {
       const a = S.ag[id];
       if (a.out) list.push([a.out.back, () => this.comeHome(id)]);
-      else if (a.outings.length) list.push([a.outings[0].leave, () => { this.emit(id, 'entrance', 'leave', '집을 나섰다.', this.awakeHome()); this.leave(id, a.outings.shift()); }]);
+      else if (a.outings.length) list.push([a.outings[0].leave, () => { const seen = this.awakeHome(); this.leave(id, a.outings.shift()); this.emit(id, 'entrance', 'leave', a.out.work ? '회사로 나갔다.' : '밖으로 나갔다.', seen); }]);
     }
     return list.reduce((m, x) => (x[0] < m[0] ? x : m));
   }
@@ -155,7 +158,7 @@ export class Engine {
     for (const [k, v] of Object.entries(o.fx)) this.adjust(k, v);
     let text = '집에 들어왔다.';
     if (!o.work && this.dropChore('groceries')) {
-      const extra = this.R() < .3 ? '복숭아' : '양배추'; S.fridge.push('고기', '계란', '우유', '맥주', extra); text += ' 장바구니를 들고 있다.';
+      const extra = this.R() < .3 ? '복숭아' : '어묵'; S.fridge.push('반찬', '계란', '우유', '맥주', extra); text += ' 장바구니를 들고 있다.';
     }
     this.place(id, 'entrance'); this.emit(id, 'entrance', 'return', text, this.awakeHome(), { memo: o.memo });
     const h = hour(S); if (h >= 2 && h < 5) return this.fallAsleep(id);
@@ -291,7 +294,7 @@ export class Engine {
         const r = S.rooms[goal], there = this.awakeIn(goal);
         if (r.locked) { ok = false; text = `${ROOM[goal][0]} 문이 잠겨 있어 들어가지 못했다.`; }
         else if (goal === 'bath' && (ot.loc === 'bath')) { ok = false; text = '욕실을 쓰는 중이라 들어가지 못했다.'; }
-        if (ok) { this.place(id, goal); type = 'move'; text = `${goal === id ? '자기 방으로' : ROOM[goal][1]} 갔다. `; }
+        if (ok) { this.place(id, goal); type = 'move'; text = `${goal === id ? '자기 방으로' : ROOM[goal][1]} ${act === 'visit' ? '들어갔다.' : '가서 '}`; }
         else { noticed = there.length > 0; type = 'blocked'; }
       }
       if (ok) text += this.perform(id, act);
@@ -307,29 +310,30 @@ export class Engine {
   }
   perform(id, act) {
     const S = this.S, me = S.ag[id];
-    if (act === 'laundry') { this.dropChore('laundry'); S.washer = S.t + 45 * MIN; return '세탁기를 돌렸다.'; }
-    if (CHORE[act]) { this.dropChore(act); return `${CHORE[act][0]}: 끝냈다.`; }
-    if (act === 'work') { const t = me.tasks.find(x => x.left); t.left--; return `${t.title}: ${t.left ? `조금 진행했다. 남은 분량 ${t.left}` : '끝냈다.'}`; }
+    if (act === 'laundry') S.washer = S.t + 45 * MIN;
+    if (CHORE[act]) { this.dropChore(act); return CHORE[act][2]; }
+    if (act === 'work') { const t = me.tasks.find(x => x.left); t.left--; return `${eul(t.title)} ${t.left ? '조금 더 했다.' : '끝냈다.'}`; }
     if (act === 'eat') {
       me.ate = S.t;
-      const food = S.fridge.filter(f => hour(S) >= 17 || hour(S) < 4 || !['맥주', '고기'].includes(f));
+      const food = S.fridge.filter(f => hour(S) >= 17 || hour(S) < 4 || f !== '맥주');
       if (!food.length) return '냉장고를 열었다가 그냥 닫았다.';
       const item = this.pick(food); S.fridge.splice(S.fridge.indexOf(item), 1);
       if (S.fridge.length <= 2) this.addChore('groceries');
       if (item === '복숭아') this.recall(id);
-      return `냉장고에서 ${item} 하나를 꺼냈다.`;
+      return `냉장고에서 ${eul(item)} 꺼내 ${['맥주', '우유'].includes(item) ? '마셨다' : '먹었다'}.`;
     }
     if (act === 'tv') { S.tv = !S.tv; return `TV를 ${S.tv ? '켰다' : '껐다'}.`; }
     if (act === 'lock') { S.rooms[id].locked = true; return '방문을 잠갔다.'; }
-    if (act === 'shower') { me.washed = true; S.rooms.bath.locked = true; return '문을 잠그고 샤워를 한다.'; }
-    if (act === 'sofa') return '소파에 앉아 있다.';
-    if (act === 'rest') return '쉬고 있다.';
+    if (act === 'shower') { me.washed = true; S.rooms.bath.locked = true; return '문을 잠그고 샤워를 했다.'; }
+    if (act === 'sofa') return '소파에 앉았다.';
+    if (act === 'rest') return '쉬었다.';
     return '';
   }
   fallAsleep(id) {
     const S = this.S, a = S.ag[id];
     if (a.loc !== id && !(a.loc === 'living' && this.R() < .25)) this.place(id, S.rooms[id].locked ? 'living' : id);
     a.asleep = true; if (S.talk) S.talk = null;
+    if (!this.awakeHome().length) S.tv = false;
     if (!this.awakeIn(a.loc).length) S.rooms[a.loc].light = false;
     const morning = dateOf(S) + DAY, wk = [0, 6].includes(d(morning).getUTCDay());
     a.wake = morning + (wk ? (id === 'kai' ? 8 * HOUR + this.min(0, 60) : 10 * HOUR + this.min(0, 60)) : 7.5 * HOUR + this.min(0, 15));

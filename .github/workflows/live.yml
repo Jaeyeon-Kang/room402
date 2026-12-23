@@ -1,0 +1,46 @@
+name: 402호 계속 돌리기
+
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: live
+  cancel-in-progress: false
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 지난 이야기 가져오기
+        run: |
+          mkdir -p data
+          if git fetch --depth=1 origin live; then
+            for f in state live talk; do git show FETCH_HEAD:$f.json > data/$f.json; done
+          fi
+      - name: 다음 이야기 쓰기
+        id: write
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          LIVE_DIR: data
+        run: node live/run.mjs
+      - name: 저장하기
+        if: steps.write.outputs.changed == 'true'
+        run: |
+          cp vercel.json data/
+          cd data
+          git init -q -b live
+          git add .
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -q -m "이야기 갱신"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" live

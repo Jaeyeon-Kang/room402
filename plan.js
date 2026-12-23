@@ -2,6 +2,8 @@
 export const W = 760, H = 470;
 export const ROOMS = { kai: [114, 22, 192, 178], zen: [316, 22, 192, 178], bath: [518, 22, 220, 178], entrance: [114, 210, 112, 238], kitchen: [236, 210, 172, 238], living: [408, 210, 330, 238] };
 export const SPOT = { kai: [[222, 122], [274, 122]], zen: [[350, 122], [404, 122]], bath: [[574, 128], [640, 128]], entrance: [[170, 272], [170, 326]], kitchen: [[276, 362], [344, 362]], living: [[556, 300], [636, 352]], out: [[50, 250], [50, 318]] };
+// 잠들면 침대(거실이면 소파) 위로 옮긴다
+export const BED = { zen: [464, 88], kai: [158, 88], living: [482, 330] };
 export const LABEL = { kai: [124, 190], zen: [326, 190], bath: [528, 190], entrance: [124, 234], kitchen: [246, 234], living: [420, 234], out: [14, 40] };
 const box = (x, y, w, h, r, fill, more = '') => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}" ${more}/>`;
 const dot = (x, y, r, fill, more = '') => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" ${more}/>`;
