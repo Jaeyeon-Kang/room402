@@ -46,6 +46,8 @@ jobs:
             git -C data -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -q -m "이야기 갱신"
             git -C data push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" live
           }
-          # 새로 시작했을 때 화면이 금방 바뀌도록 1분만 돌리고 먼저 저장한 뒤 이어서 돌린다
-          LIVE_LIMIT=1 node live/run.mjs; save
-          node live/run.mjs; save
+          # 화면이 오래 멈추지 않도록 2분마다 저장한다. 충분히 앞섰으면 일찍 끝낸다
+          for n in 1 2 3 4 5 6 7 8; do
+            LIVE_LIMIT=2 node live/run.mjs | tee log.txt; save
+            grep -q '앞으로 6[0-9][0-9]분' log.txt && break
+          done
