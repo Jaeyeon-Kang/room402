@@ -1,11 +1,12 @@
 import { Engine, NAME, ROOM, STAT, WD, hhmm, hour, weekday, facts, HOUR } from './engine.js';
 import { AiMind } from './ai.js';
 import * as gemini from './gemini.js';
+import { ART, W, H, SPOT, LABEL } from './plan.js';
 
 const $ = id => document.getElementById(id);
 const ICON = { zen: '⚡', kai: '🌩️' };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const KEY = 'room402.v1', GKEY = 'room402.gemini';
+const KEY = 'room402.v1', GKEY = 'room402.gemini', TKEY = 'room402.talk', CKEY = 'room402.calls';
 // claude.ai 안에서는 Claude를, 그 밖(Vercel 등)에서는 보는 사람이 넣은 Gemini 키를 쓴다.
 const own = !window.claude;
 document.body.dataset.host = own ? 'own' : 'cl';
@@ -13,35 +14,28 @@ let gem = null; if (own) try { gem = JSON.parse(localStorage.getItem(GKEY)); } c
 let E, mind, sample = null, playing = false, busy = false, store = null, storeOpen = false, dirty = false, saving = false;
 
 // ── 집 그림 ──
-const BOX = { kai: [110, 8, 182, 178], zen: [300, 8, 182, 178], bath: [490, 8, 142, 178], entrance: [110, 194, 112, 218], kitchen: [230, 194, 150, 218], living: [388, 194, 244, 218] };
-const SPOT = { kai: [[160, 140], [240, 140]], zen: [[350, 140], [430, 140]], bath: [[528, 146], [594, 146]], entrance: [[166, 285], [166, 350]], kitchen: [[270, 340], [340, 340]], living: [[450, 312], [560, 312]], out: [[52, 180], [52, 262]] };
-$('plan').querySelector('svg').innerHTML = Object.entries(BOX).map(([k, [x, y, w, h]]) => `<rect class="rm" id="r-${k}" x="${x}" y="${y}" width="${w}" height="${h}" rx="14"/>`).join('') +
-  `<g fill="none" stroke="#1f1d2b" stroke-width="2.5" stroke-linejoin="round" opacity=".32"><rect x="124" y="46" width="66" height="50" rx="7"/><path d="M124 62h66"/><rect x="222" y="46" width="56" height="24" rx="4"/><circle cx="250" cy="84" r="8"/>
-<rect x="402" y="46" width="66" height="50" rx="7"/><path d="M402 62h66"/><rect x="314" y="46" width="62" height="24" rx="4"/><circle cx="345" cy="84" r="8"/><rect x="502" y="46" width="62" height="40" rx="18"/><rect x="580" y="46" width="38" height="40" rx="6"/>
-<path d="M124 240h38M124 254h38"/><rect x="244" y="232" width="122" height="36" rx="6"/><circle cx="264" cy="250" r="9"/><circle cx="290" cy="250" r="9"/><rect x="322" y="239" width="34" height="22" rx="5"/>
-<rect x="410" y="352" width="120" height="44" rx="12"/><path d="M470 352v44"/><circle cx="590" cy="375" r="22"/></g>
-<circle id="wash" cx="599" cy="66" r="11" fill="none" stroke="#1f1d2b" stroke-width="2.5" stroke-opacity=".4"/><rect id="tv" x="420" y="232" width="110" height="9" rx="4"/>`;
-for (const [k, [x, y]] of Object.entries({ ...BOX, out: [4, 8] })) { const n = document.createElement('span'); n.className = 'nm'; n.id = 'n-' + k; n.style.cssText = `left:${(x + 13) / 6.4}%;top:${(y + 11) / 4.2}%`; $('plan').append(n); }
+$('plan').querySelector('svg').innerHTML = ART + Object.entries(LABEL).map(([k, [x, y]]) => `<text id="n-${k}" x="${x}" y="${y}"></text>`).join('');
 
 const SKY = h => (h < 5 ? '#4a4180' : h < 7 ? '#f5b48c' : h < 16 ? '#a9daf0' : h < 19 ? '#f49a6c' : h < 21 ? '#8577bf' : '#4a4180');
 let sayTimer;
 function drawPlan() {
   const S = E.S, h = hour(S), night = h < 5 || h >= 19, wet = /비|폭우/.test(S.weather);
-  $('sky').style.setProperty('--s', wet && !night ? '#a9bccb' : SKY(h)); $('sky').style.setProperty('--off', night ? '#7d76b3' : wet ? '#eef1f4' : '#fff');
-  $('plan').style.color = night ? '#fff' : '#1f1d2b'; $('plan').classList.toggle('rain', wet);
-  for (const k of ['out', ...Object.keys(S.rooms)]) {
-    const r = S.rooms[k], n = $('n-' + k); n.textContent = ROOM[k][0] + (r?.locked ? ' 🔒' : '');
-    if (r) { $('r-' + k).style.fill = r.light ? '#ffd84a' : 'var(--off)'; n.classList.toggle('on', r.light); }
+  $('sky').style.setProperty('--s', wet && !night ? '#a9bccb' : SKY(h));
+  $('n-out').textContent = '밖';
+  for (const [k, r] of Object.entries(S.rooms)) {
+    $('n-' + k).textContent = ROOM[k][0] + (r.locked ? ' 🔒' : '');
+    $('k-' + k).setAttribute('opacity', r.light ? 0 : night ? .55 : wet ? .16 : 0); $('l-' + k).setAttribute('opacity', r.light ? 1 : 0);
+    $('d-' + k)?.classList.toggle('shut', r.locked);
   }
-  $('tv').style.fill = S.tv ? '#3fa9e0' : '#1f1d2b55'; $('wash').style.fill = S.washer ? '#8fd3f0' : 'none';
-  for (const [id, el, i] of [['zen', $('tz'), 0], ['kai', $('tk'), 1]]) { const a = S.ag[id], [x, y] = SPOT[a.loc][i]; el.style.left = x / 6.4 + '%'; el.style.top = y / 4.2 + '%'; el.classList.toggle('zz', a.asleep); }
-  $('where').innerHTML = ['zen', 'kai'].map(id => { const a = S.ag[id]; return `<p><b>${ICON[id]} ${NAME[id]}</b> ${a.loc === 'out' ? (a.out?.work ? '회사에 있어요' : '밖에 나갔어요') : a.asleep ? '자고 있어요' : `${a.loc === id ? '자기 방' : ROOM[a.loc][0]}<span>에 있어요</span>`}</p>`; }).join('');
+  $('tv').style.fill = S.tv ? '#8fd0ff' : '#3d3a4e'; $('glow').setAttribute('opacity', S.tv ? .75 : 0); $('wash').style.fill = S.washer ? '#5bb8e8' : '#8b97ab';
+  for (const [id, el, i] of [['zen', $('tz'), 0], ['kai', $('tk'), 1]]) { const a = S.ag[id], [x, y] = SPOT[a.loc][i]; el.style.left = x / W * 100 + '%'; el.style.top = y / H * 100 + '%'; el.classList.toggle('zz', a.asleep); }
+  $('where').innerHTML = ['zen', 'kai'].map(id => { const a = S.ag[id]; return `<p><b>${ICON[id]} ${NAME[id]}</b> ${a.loc === 'out' ? (a.out?.work ? '회사<span>에 있어요</span>' : '외출 중') : a.asleep ? '자는 중' : `${a.loc === id ? '자기 방' : ROOM[a.loc][0]}<span>에 있어요</span>`}</p>`; }).join('');
 }
 function say(ev) {
   const el = $('say'); clearTimeout(sayTimer);
   if (!ev?.line) { el.hidden = true; return; }
   const [x, y] = SPOT[ev.loc][ev.who === 'zen' ? 0 : 1];
-  el.textContent = ev.line; el.className = ev.who; el.hidden = false; el.style.left = Math.max(30, Math.min(70, x / 6.4)) + '%'; el.style.top = y / 4.2 - 8 + '%';
+  el.textContent = ev.line; el.className = ev.who; el.hidden = false; el.style.left = Math.max(28, Math.min(72, x / W * 100)) + '%'; el.style.top = y / H * 100 - 7 + '%';
   sayTimer = setTimeout(() => { el.hidden = true; }, 4500);
 }
 
@@ -60,6 +54,46 @@ function addEvent(ev) {
   while (box.children.length > 260) box.firstChild.remove();
   if (stick) box.scrollTop = box.scrollHeight;
 }
+// ── 대화만 보기: 말한 것만 따로 길게 남긴다 ──
+let tab = 'all', talk = [], shown = 300;
+function keepTalk(S) {
+  let old = []; try { old = JSON.parse(localStorage.getItem(TKEY)) ?? []; } catch {}
+  old = old.filter(x => x[1] <= S.t); const last = old.at(-1)?.[1] ?? 0;
+  talk = old.concat(S.log.filter(e => e.line && e.t > last).map(line));
+}
+const line = ev => [ev.day, ev.t, ev.who, ev.line, ev.type === 'message' ? 1 : 0];
+function addTalk(ev) { if (!ev.line) return; talk.push(line(ev)); if (talk.length > 2000) talk = talk.slice(-2000); try { localStorage.setItem(TKEY, JSON.stringify(talk)); } catch {} if (tab === 'talk') drawTalk(); }
+function drawTalk(top) {
+  const box = $('talk'), stick = !top && box.scrollHeight - box.scrollTop - box.clientHeight < 120, list = talk.slice(-shown), was = box.scrollHeight - box.scrollTop; let p = null;
+  box.innerHTML = (talk.length > shown ? '<li id="older"><button data-older>이전 대화 더 보기</button></li>' : '') + (list.length ? '' : '<li class="sys">아직 나눈 말이 없어요.</li>') + list.map(x => {
+    const [d, t, who, text, msg] = x, day = p?.[0] !== d ? `<li class="day">${d}일째 ${WD[new Date(t - 5 * HOUR).getUTCDay()]}요일</li>` : '', head = day || p[2] !== who || t - p[1] > 6e5; p = x;
+    return `${day}<li class="m ${who}${head ? ' new' : ''}">${head ? `<div class="h"><b>${NAME[who]}</b>${msg ? '<span>문자</span>' : ''}<time>${clock(t)}</time></div>` : ''}<p class="l">${esc(text)}</p></li>`;
+  }).join('');
+  box.scrollTop = top ? box.scrollHeight - was : stick || top === undefined ? box.scrollHeight : box.scrollTop;
+}
+
+// ── 연결 기록: AI를 부를 때마다 결과를 남긴다 ──
+let calls = []; try { calls = JSON.parse(localStorage.getItem(CKEY)) ?? []; } catch {}
+const WHY = { overloaded: '서버가 붐벼요', minute: '1분 사용량을 넘었어요', daily: '이 AI의 오늘 무료 사용량을 다 썼어요', no_free: '무료로 쓸 수 없는 AI예요', no_model: '쓸 수 없는 AI예요', bad_key: '키가 맞지 않아요', invalid_json: '답이 깨져서 왔어요', refused: '빈 답이 왔어요', network: '인터넷 연결이 끊겼어요', rate_limited: 'Claude 사용 한도에 걸렸어요', not_granted: 'Claude 사용을 허용하지 않았어요', session_expired: '로그인이 풀렸어요' };
+const why = c => (WHY[c.code] ?? '알 수 없는 오류예요') + (c.status ? ` (${c.status})` : '');
+function logCall(c) { calls.push(c); calls = calls.slice(-200); try { localStorage.setItem(CKEY, JSON.stringify(calls)); } catch {} if (tab === 'calls') drawCalls(); }
+const wall = t => new Date(t).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit', second: '2-digit' });
+function drawCalls() {
+  const last = calls.at(-1), good = calls.findLast(c => c.ok), today = calls.filter(c => new Date(c.t).toDateString() === new Date().toDateString()), n = today.filter(c => c.ok).length;
+  const head = !last ? 'AI를 아직 부르지 않았어요' : last.ok ? '잘 연결되어 있어요' : '지금은 답을 못 받고 있어요';
+  $('calls').innerHTML = `<div class="sum"><b>${head}</b><p>${!last ? '시작을 누르면 여기에 결과가 남아요.' : `${last.ok ? '' : `이유: ${esc(why(last))}<br>`}오늘 성공 ${n}번, 실패 ${today.length - n}번${good ? `<br>마지막 성공 ${wall(good.t)}` : ''}`}</p>${last ? '<button data-copy>기록 복사</button>' : ''}</div>` +
+    [...calls].reverse().map(c => `<div class="c ${c.ok ? '' : 'no'}"><i>${c.ok ? '성공' : '실패'}</i><span>${esc(c.what ?? '')}${c.ok ? '' : `<br>${esc(why(c))}`}</span><small>${wall(c.t)}, ${(c.ms / 1000).toFixed(1)}초, ${esc(c.model)}${c.msg ? `<br>${esc(c.msg)}` : ''}</small></div>`).join('');
+}
+function setTab(t) { tab = t; draw(); if (t === 'talk') { shown = 300; drawTalk(); } if (t === 'calls') { drawCalls(); $('calls').scrollTop = 0; } if (t === 'all') $('log').scrollTop = $('log').scrollHeight; }
+$('tabs').onclick = e => e.target.dataset.t && setTab(e.target.dataset.t);
+$('talk').onclick = e => { if ('older' in e.target.dataset) { shown += 400; drawTalk(true); } };
+$('calls').onclick = async e => {
+  if (!('copy' in e.target.dataset)) return;
+  const text = calls.slice(-60).map(c => `${new Date(c.t).toLocaleString('ko-KR')} ${c.ok ? '성공' : '실패'} ${c.what ?? ''} ${c.model} ${(c.ms / 1000).toFixed(1)}초 ${c.ok ? '' : `${c.code} ${c.status ?? ''} ${c.msg ?? ''}`}`).join('\n');
+  try { await navigator.clipboard.writeText(text); e.target.textContent = '복사했어요'; } catch { e.target.textContent = '복사하지 못했어요'; }
+};
+$('where').onclick = () => $('stats').classList.toggle('open');
+
 function redrawLog() { $('log').textContent = ''; lastDay = 0; E.S.log.forEach(addEvent); $('log').scrollTop = $('log').scrollHeight; }
 
 // ── 상태와 버튼 ──
@@ -68,16 +102,21 @@ const tell = html => { $('wait').innerHTML = html ?? ''; };
 function draw() {
   const S = E.S, fresh = !S.turns, noKey = own && !gem;
   drawPlan();
-  $('clock').innerHTML = `<b>${S.day}일째</b>${WD[weekday(S)]}요일 ${clock(S.t)}<span>${S.weather}</span>`;
+  $('clock').innerHTML = `<b>${S.day}일째 ${WD[weekday(S)]}요일</b><span>${clock(S.t)} ${S.weather}</span>`;
   for (const k of Object.keys(STAT)) { const v = S.ag[STAT[k][0]].stats[k]; $('b-' + k).style.width = v + '%'; $('v-' + k).textContent = v; }
   $('play').textContent = playing ? '일시정지' : fresh ? '시작' : own || mind.ready ? '계속' : '다음 날 보기';
   $('krow').hidden = !gem; $('ctl').hidden = noKey;
-  const empty = noKey || (fresh && !S.log.length); $('start').hidden = !empty; $('log').hidden = empty;
-  if (empty && $('start').dataset.v !== String(noKey)) { $('start').dataset.v = noKey; $('start').innerHTML = noKey ? KEYFORM : INTRO; }
+  const empty = noKey || (fresh && !S.log.length), kind = noKey ? 'key' : playing ? 'wait' : 'intro';
+  $('tabs').hidden = empty && kind !== 'wait'; if ($('tabs').hidden) tab = 'all';
+  for (const b of $('tabs').children) b.setAttribute('aria-selected', b.dataset.t === tab);
+  document.body.dataset.tab = tab; document.body.toggleAttribute('data-empty', empty);
+  $('start').hidden = !empty || tab !== 'all'; $('log').hidden = empty || tab !== 'all'; $('talk').hidden = tab !== 'talk'; $('calls').hidden = tab !== 'calls';
+  if (empty && $('start').dataset.v !== kind) { $('start').dataset.v = kind; $('start').innerHTML = { key: KEYFORM, intro: INTRO, wait: WAIT }[kind]; }
 }
 const MORE = '<button type="button" class="link" data-help>사용법 자세히 보기</button>';
 const INTRO = `<h2>젠이츠와 카이가쿠가 사는 402호</h2><p>AI 둘이 각자 한 사람씩 맡아서 알아서 살아가요. 우리는 지켜보기만 하면 돼요.</p>
 <ol><li><b>아래 "시작"을 눌러요</b><p>첫 장면이 나오기까지 1분쯤 걸려요.</p></li><li><b>두 사람의 하루를 구경해요</b><p>색칠된 말풍선은 한 말, 점선 상자는 속마음이에요.</p></li><li><b>멈추고 싶을 때 "일시정지"</b><p>창을 닫아도 멈춘 곳부터 이어져요.</p></li></ol>${MORE}`;
+const WAIT = '<h2>첫날을 준비하고 있어요</h2><p>AI가 두 사람의 하루를 각각 떠올리는 중이에요. 보통 1분 안에 시작돼요.</p><p>잘 되고 있는지는 위의 "연결 기록"에서 볼 수 있어요.</p>';
 const KEYFORM = `<h2>젠이츠와 카이가쿠가 사는 402호</h2><p>AI 둘이 각자 한 사람씩 맡아서 알아서 살아가요. 시작하려면 구글의 무료 AI 키가 필요해요.</p>
 <form id="key" autocomplete="off"><ol><li><b><a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">구글 AI Studio 열기</a></b><p>로그인한 뒤 API 키를 복사해요.</p></li>
 <li><label for="gkey"><b>복사한 키 붙여 넣기</b></label><input id="gkey" type="password" autocomplete="off" spellcheck="false"><p id="kmsg" role="status" hidden></p></li>
@@ -94,30 +133,26 @@ async function push() {
 }
 // 예전 샘플 대사로만 돌린 기록(deck 없음)은 이어받지 않는다
 const read = s => { try { const p = JSON.parse(s); return p?.S?.v === 1 && p.S.deck ? p : null; } catch { return null; } };
-function open(S) { E = new Engine(S); E.onEvent = ev => { addEvent(ev); say(ev); }; setMind(); redrawLog(); }
+function open(S) { E = new Engine(S); keepTalk(S); E.onEvent = ev => { addEvent(ev); say(ev); addTalk(ev); }; setMind(); redrawLog(); if (tab === 'talk') drawTalk(); }
 function load(p) { open(p.S); $('secret').checked = p.secret !== false; $('log').classList.toggle('pub', !$('secret').checked); return p.playing && (own ? !!gem : mind.ready === 3); }
 
 // ── 진행 ──
 const COPY = {
   not_granted: 'Claude를 써도 된다고 허용해야 시작할 수 있어요.', sampling_disabled: '이 계정에서는 Claude를 쓸 수 없어요.', rate_limited: 'Claude 사용 한도에 걸렸어요. 잠시 뒤에 다시 눌러 주세요.',
   session_expired: '다시 로그인한 뒤 눌러 주세요.', refused: 'AI가 이번 장면을 쓰지 않았어요. 다시 누르면 새로 부탁해요.', bad_key: '키가 맞지 않아요. 설정에서 키를 지우고 다시 넣어 주세요.',
-  no_model: '이 키로 쓸 수 있는 AI가 없어요. 다른 키를 넣어 주세요.', no_free: '이 키로는 무료로 쓸 수 없어요. 다른 키를 넣어 주세요.', minute: '구글이 잠깐 쉬어 가라고 해요. 몇 분 뒤에 눌러 주세요.', overloaded: '구글 서버가 붐벼요. 잠시 뒤에 눌러 주세요.', network: '구글에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.',
+  no_model: '이 키로 쓸 수 있는 AI가 없어요. 다른 키를 넣어 주세요.', no_free: '이 키로는 무료로 쓸 수 없어요. 다른 키를 넣어 주세요.', minute: '구글이 잠깐 쉬어 가라고 해요. 몇 분 뒤에 눌러 주세요.', overloaded: '구글 AI가 한참 동안 모두 붐벼요. 몇 분 뒤에 눌러 주세요.', network: '구글에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.',
 };
 const fail = e => tell(`<b>${esc(e?.code === 'daily' ? `오늘 무료 사용량을 다 썼어요. ${gemini.resetTime()}쯤 다시 쓸 수 있어요.` : COPY[e?.code] ?? '답을 받지 못했어요. 다시 눌러 주세요.')}</b>`);
 const keep = () => { try { gem ? localStorage.setItem(GKEY, JSON.stringify(gem)) : localStorage.removeItem(GKEY); } catch {} };
-/** 고른 모델을 못 쓰면 목록의 다음 모델로 넘어간다. */
-async function askGemini(p, alive) {
-  for (;;) {
-    const model = gem?.model;
-    try { return await gemini.ask(gem, p, (why, s) => alive() && tell(why === 'minute' ? `구글 사용량이 다시 찰 때까지 ${s}초 기다려요` : `${s}초 뒤에 다시 시도해요`), alive); }
-    catch (e) {
-      if (!['no_free', 'no_model'].includes(e?.code) || !gem) throw e;
-      if (gem.model === model) { gem.list = gem.list.filter(m => m !== model); if (!gem.list.length) throw e; gem.model = gem.list[0]; keep(); }
-    }
-  }
+const askGemini = (p, what, alive) => gemini.ask(gem, p, { alive, onLog: c => logCall({ ...c, what }), onWait: s => alive() && tell(`구글 AI가 지금 다 붐벼요. ${s}초 뒤에 다시 시도해요.`) });
+async function askClaude(p, what) {
+  if (!sample) throw { code: 'sampling_disabled' };
+  const t = Date.now();
+  try { const r = await sample.json(p, { cache: false }); logCall({ t, ms: Date.now() - t, model: 'Claude', what, ok: 1 }); return r; }
+  catch (e) { logCall({ t, ms: Date.now() - t, model: 'Claude', what, code: e?.code, msg: e?.message }); throw e; }
 }
 function setMind() {
-  const eng = E, m = mind = new AiMind(eng, p => own ? askGemini(p, () => m === mind) : sample ? sample.json(p, { cache: false }) : Promise.reject({ code: 'sampling_disabled' }), {
+  const eng = E, m = mind = new AiMind(eng, (p, what) => own ? askGemini(p, what, () => m === mind) : askClaude(p, what), {
     onRound: () => { if (m === mind) { tell(null); save(); } }, onFail: e => { if (m === mind && m.ready) fail(e); },
   });
 }
@@ -166,12 +201,12 @@ let sure; $('reset').onclick = e => {
   const b = e.currentTarget, calm = () => { b.classList.remove('sure'); b.textContent = '다시 시작'; };
   clearTimeout(sure);
   if (!b.classList.contains('sure')) { b.classList.add('sure'); b.textContent = '정말 지우기'; sure = setTimeout(calm, 4000); return; }
-  calm(); playing = false; open(Engine.fresh().S); tell(null); draw(); save(); push(); $('sdlg').close();
+  calm(); playing = false; try { localStorage.removeItem(TKEY); } catch {} open(Engine.fresh().S); tab = 'all'; tell(null); draw(); save(); push(); $('sdlg').close();
 };
 $('start').addEventListener('submit', async e => {
   e.preventDefault(); const key = $('gkey').value.trim(), msg = t => { $('kmsg').textContent = t; $('kmsg').hidden = !t; }; if (!key) return msg('키를 붙여 넣어 주세요.');
   $('kok').disabled = true; $('kok').textContent = '확인하는 중'; msg('');
-  try { const list = await gemini.models(key); if (!list.length) throw { code: 'no_model' }; gem = { key, list, model: list[0] }; keep(); playing = true; draw(); run(); }
+  try { const list = await gemini.models(key); if (!list.length) throw { code: 'no_model' }; gem = { key, list }; keep(); playing = true; draw(); run(); }
   catch (x) { $('kok').disabled = false; $('kok').textContent = '연결하고 시작'; msg(x?.code === 'bad_key' ? '키가 맞지 않아요. 앞뒤가 잘리지 않았는지 확인해 주세요.' : COPY[x?.code] ?? '확인하지 못했어요. 잠시 뒤에 다시 해 주세요.'); }
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden) push(); });
@@ -182,6 +217,8 @@ function begin(go) { playing = go; draw(); $('log').scrollTop = $('log').scrollH
 let local = null; try { local = read(localStorage.getItem(KEY)); } catch {}
 const cap = n => Promise.resolve(window.claude?.use?.(n)).catch(() => null);
 cap('sample').then(s => { sample = s ?? null; });
+// 구글이 모델을 새로 내거나 없앨 수 있어서 열 때마다 목록을 새로 받는다
+if (gem) gemini.models(gem.key).then(list => { if (gem && list.length) { gem.list = list; keep(); } }).catch(() => {});
 if (local) begin(load(local)); else { open(Engine.fresh().S); begin(false); }
 (async () => {
   const [db, user] = await Promise.all([cap('db'), cap('user')]); if (!db || !user) return;

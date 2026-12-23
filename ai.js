@@ -55,7 +55,7 @@ export function promptDay(E, id) {
 
 이제 지금부터 오늘 밤 잠들 때까지를 네 눈으로 적어라. JSON 객체 하나만 답한다.
 {
-${last && !last[id] ? ` "diary": "Day ${last.day}에 대한 일기 1~2문장. 네 입장에서 비틀어 해석해도 된다",\n` : ''} "solo": [{"when": ${slots.map(s => `"${s}"`).join('|')}, "act": 행동 코드, ${item(id)}}, ... 14개. 시간순. 저녁과 밤에는 거실과 주방에서 하는 일을 절반쯤 섞는다. sleep은 night에 하나],
+${last && !last[id] ? ` "diary": "Day ${last.day}에 대한 일기 1~2문장. 네 입장에서 비틀어 해석해도 된다",\n` : ''} "solo": [{"when": ${slots.map(s => `"${s}"`).join('|')}, "act": 행동 코드, ${item(id)}}, ... 12개. 시간순. 저녁과 밤에는 거실과 주방에서 하는 일을 절반쯤 섞는다. sleep은 night에 하나],
  "open": [{"place": "living"|"visit"|"door", "when": 위와 같음, "line": 네가 먼저 건네는 말, ${item(id)}}, ... 7개. living(거실과 주방에서) 5개, visit(${id === 'zen' ? '형 방' : '젠이츠 방'}에 들어갔거나 상대가 네 방에 왔을 때) 1개, door(닫힌 방문 밖에서) 1개],
  "message": {"line": 낮에 밖에서 보내는 짧은 폰 메시지, "thought": 속마음, "tag": 감정, "mood": {}}
 }
@@ -115,21 +115,21 @@ export class AiMind {
     const deck = S.deck, both = f => Promise.all(['zen', 'kai'].map(f)), done = n => { deck.round = Math.max(deck.round, n); this.onRound?.(n); };
     const past = () => S.log.map(e => e.line).filter(Boolean);
     this.wait[1] = deck.round >= 1 ? Promise.resolve() : both(async id => {
-      const r = await this.ask(promptDay(this.E, id)), last = S.mem.at(-1);
+      const r = await this.ask(promptDay(this.E, id), `${NAME[id]}의 하루 계획`), last = S.mem.at(-1);
       const open = (Array.isArray(r.open) ? r.open : []).slice(0, 8).map(x => { const a = clean({ ...x, do: 'speak' }, past()); return a?.line ? { place: ['living', 'visit', 'door'].includes(x.place) ? x.place : 'living', when: a.when, a, b: null, c: null } : null; }).filter(Boolean);
       const m = clean({ ...r.message, do: 'speak' }, []);
       deck[id] = { solo: (Array.isArray(r.solo) ? r.solo : []).slice(0, 18).map(x => clean({ ...x, line: null }, [])).filter(x => x && ACT[x.act]), open, mail: m?.line ? { a: m, b: null } : null };
       const diary = clean({ thought: r.diary }, [])?.thought; if (last && !last[id] && diary) last[id] = diary;
     }).then(() => { if (!deck.zen.solo.length || !deck.kai.solo.length) throw { code: 'invalid_json' }; done(1); });
     this.wait[2] = this.wait[1].then(() => (deck.round >= 2 || S.day !== deck.day ? 0 : both(async id => {
-      const from = deck[other(id)], r = await this.ask(promptReply(this.E, id, from.open, from.mail?.a));
+      const from = deck[other(id)], r = await this.ask(promptReply(this.E, id, from.open, from.mail?.a), `${NAME[id]}의 대답`);
       for (const x of Array.isArray(r) ? r : []) {
         const e = clean(x, past()); if (!e || (e.do !== 'ignore' && !e.line && e.do !== 'leave')) continue;
         if (from.open[x.n]) from.open[x.n].b = e; else if (x.n === from.open.length && from.mail) from.mail.b = e;
       }
     }).then(() => done(2))));
     this.wait[3] = this.wait[2].then(() => (deck.round >= 3 || S.day !== deck.day ? 0 : both(async id => {
-      const r = await this.ask(promptFollow(this.E, id, deck[id].open));
+      const r = await this.ask(promptFollow(this.E, id, deck[id].open), `${NAME[id]}의 되받는 말`);
       for (const x of Array.isArray(r) ? r : []) if (deck[id].open[x.n]) deck[id].open[x.n].c = clean(x, past());
     }).then(() => done(3))));
     this.wait[1].catch(() => {}); this.wait[2].catch(() => {}); this.wait[3].catch(e => this.onFail?.(e));

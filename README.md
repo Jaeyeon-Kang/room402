@@ -22,6 +22,7 @@ python -m http.server 8000
 |---|---|
 | `engine.js` | 순수 코드 GM: 시간, 이동, 잠금, 스탯, 스파이크 |
 | `ai.js` | 프롬프트와 하루 계획, 두 사람 사이의 정보 차단 |
-| `gemini.js` | Gemini 호출과 한도 처리 |
+| `gemini.js` | Gemini 호출, 붐비거나 한도에 걸리면 다른 모델로 전환 |
+| `plan.js` | 집 그림 |
 | `guard.js` | 금지어, 지문, 반복 대사 검사 |
 | `app.js`, `index.html` | 화면과 저장 |

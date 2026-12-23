@@ -1,51 +1,64 @@
 // 구글 Gemini 연결. 키는 이 브라우저에만 저장되고, 요청은 브라우저에서 구글로 바로 간다.
 const BASE = 'https://generativelanguage.googleapis.com/v1beta/';
 const nap = ms => new Promise(r => setTimeout(r, ms));
-const ver = m => +m.match(/gemini-([\d.]+)/)[1], lite = m => m.endsWith('-lite');
+const ver = m => +(m.match(/gemini-([\d.]+)/)?.[1] ?? 0), lite = m => m.includes('-lite');
 
 async function call(key, path, body) {
-  let r;
-  try { r = await fetch(BASE + path, { method: body ? 'POST' : 'GET', headers: { 'x-goog-api-key': key, ...(body && { 'content-type': 'application/json' }) }, body: body && JSON.stringify(body) }); }
-  catch { throw { code: 'network', retry: 5e3 }; }
+  let r; const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 120e3);
+  try { r = await fetch(BASE + path, { signal: stop.signal, method: body ? 'POST' : 'GET', headers: { 'x-goog-api-key': key, ...(body && { 'content-type': 'application/json' }) }, body: body && JSON.stringify(body) }); }
+  catch { throw stop.signal.aborted ? { code: 'overloaded', msg: '2분 동안 답이 없음' } : { code: 'network' }; }
+  finally { clearTimeout(timer); }
   const j = await r.json().catch(() => ({}));
   if (r.ok) return j;
-  const text = JSON.stringify(j.error ?? {}), wait = parseFloat(text.match(/"retryDelay":"([\d.]+)s/)?.[1]) * 1e3;
-  if (/API_KEY_INVALID|API key not valid|PERMISSION_DENIED|UNAUTHENTICATED/.test(text)) throw { code: 'bad_key' };
-  if (r.status === 404) throw { code: 'no_model' };
-  if (r.status === 429) throw /limit: 0\b/.test(text) ? { code: 'no_free' } : /PerDay/i.test(text) ? { code: 'daily' } : { code: 'minute', retry: (wait || 60e3) + 1e3 };
-  throw r.status >= 500 ? { code: 'overloaded', retry: 10e3 } : { code: 'upstream_error' };
+  const text = JSON.stringify(j.error ?? {}), wait = parseFloat(text.match(/"retryDelay":"([\d.]+)s/)?.[1]) * 1e3, about = { status: r.status, msg: String(j.error?.message ?? '').slice(0, 200) };
+  if (/API_KEY_INVALID|API key not valid|PERMISSION_DENIED|UNAUTHENTICATED/.test(text)) throw { code: 'bad_key', ...about };
+  if (r.status === 404) throw { code: 'no_model', ...about };
+  if (r.status === 429) throw { code: /limit: 0\b/.test(text) ? 'no_free' : /PerDay/i.test(text) ? 'daily' : 'minute', rest: (wait || 60e3) + 1e3, ...about };
+  throw { code: r.status >= 500 ? 'overloaded' : 'upstream_error', ...about };
 }
-/** 키를 확인하고, 쓸 수 있는 Flash 계열 모델을 추천순(최신 Flash-Lite 먼저)으로 돌려준다. */
+/** 키를 확인하고, 쓸 수 있는 Flash 계열 모델을 시도할 순서(최신 Flash-Lite 먼저)로 돌려준다. */
 export async function models(key) {
   const j = await call(key, 'models?pageSize=1000');
   return (j.models ?? []).filter(m => m.supportedGenerationMethods?.includes('generateContent')).map(m => m.name.replace('models/', ''))
-    .filter(m => /^gemini-[\d.]+-flash(-lite)?$/.test(m)).sort((a, b) => lite(b) - lite(a) || ver(b) - ver(a)).slice(0, 8);
+    .filter(m => /^gemini-[\d.]+-flash(-lite)?$|^gemini-flash(-lite)?-latest$/.test(m)).sort((a, b) => lite(b) - lite(a) || ver(b) - ver(a)).slice(0, 10);
 }
 function parse(text) {
   for (const t of [text, text.replace(/^[^]*?```(?:json)?\s*|\s*```[^]*$/g, ''), text.slice(text.search(/[[{]/), Math.max(text.lastIndexOf('}'), text.lastIndexOf(']')) + 1)]) try { return JSON.parse(t); } catch {}
-  throw { code: 'invalid_json', retry: 1e3 };
+  throw { code: 'invalid_json' };
 }
-let nextAt = 0;
-/** 분당 한도에 맞춰 간격을 두고 보낸다. 잠깐의 오류만 최대 3번 다시 시도하고, 하루 한도나 키 문제는 바로 알린다. */
-export async function ask({ key, model }, prompt, onWait, alive = () => true) {
-  for (let n = 0; ; n++) {
-    const at = Math.max(Date.now(), nextAt); nextAt = at + (lite(model) ? 4200 : 12500); await nap(at - Date.now());
+/** 하루 한도는 태평양 시간 자정에 다시 찬다. */
+export function resetAt(now = new Date()) {
+  const la = new Date(now.toLocaleString('en-US', { timeZone: 'America/Los_Angeles' }));
+  return now.getTime() + 864e5 - (la.getHours() * 36e5 + la.getMinutes() * 6e4 + la.getSeconds() * 1e3);
+}
+export const resetTime = () => new Date(resetAt()).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' });
+
+const rest = {}, busy = {}, nextAt = {}; // 모델별: 이 시각까지 쉬게 둠, 연속으로 붐빈 횟수, 분당 한도를 지키는 다음 시각
+/** 한 모델이 붐비거나 한도에 걸리면 곧바로 다음 모델로 넘어간다. 전부 막혔을 때만 기다린다. */
+export async function ask({ key, list }, prompt, { onWait, onLog, alive = () => true } = {}) {
+  let last, broken = 0;
+  for (let n = 0; n < 24; n++) {
+    const model = list.reduce((a, b) => ((rest[b] ?? 0) < (rest[a] ?? 0) && (rest[a] ?? 0) > Date.now() ? b : a)), wait = Math.max(rest[model] ?? 0, 0) - Date.now();
+    if (wait > 15 * 60e3) throw last ?? { code: 'daily' };
+    if (wait > 1000) onWait?.(Math.ceil(wait / 1e3));
+    const at = Math.max(Date.now(), rest[model] ?? 0, nextAt[model] ?? 0); nextAt[model] = at + (lite(model) ? 4200 : 12500); await nap(at - Date.now());
     if (!alive()) throw { code: 'cancelled' };
+    const from = Date.now(), log = e => onLog?.({ t: from, model, ms: Date.now() - from, ...(e ? { code: e.code, status: e.status, msg: e.msg } : { ok: 1 }) });
     try {
       const j = await call(key, `models/${model}:generateContent`, { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json' } });
       const text = (j.candidates?.[0]?.content?.parts ?? []).filter(p => !p.thought).map(p => p.text ?? '').join('');
-      if (!text) throw { code: 'refused' };
-      return parse(text);
-    } catch (e) {
-      if (!e?.code) throw { code: 'upstream_error' };
-      if (!e.retry || n >= 3) throw e;
-      onWait?.(e.code, Math.round(e.retry / 1e3)); nextAt = Math.max(nextAt, Date.now() + e.retry);
+      if (!text) throw { code: 'refused', msg: j.promptFeedback?.blockReason ?? j.candidates?.[0]?.finishReason };
+      const value = parse(text); busy[model] = 0; log(); return value;
+    } catch (x) {
+      const e = last = x?.code ? x : { code: 'upstream_error', msg: String(x) }; log(e);
+      if (e.code === 'bad_key') throw e;
+      if (e.code === 'overloaded') { busy[model] = (busy[model] ?? 0) + 1; rest[model] = Date.now() + Math.min(60e3, 4e3 * 2 ** busy[model]); }
+      else if (e.code === 'minute') rest[model] = Date.now() + e.rest;
+      else if (e.code === 'daily') rest[model] = resetAt();
+      else if (e.code === 'no_free' || e.code === 'no_model') rest[model] = Date.now() + 864e5;
+      else if (e.code === 'network') { if (++broken > 3) throw e; await nap(3000); }
+      else { if (++broken > 2) throw e; rest[model] = Date.now() + 2000; } // 빈 답이나 깨진 답은 다른 모델에게 다시 부탁한다
     }
   }
-}
-/** 하루 한도는 태평양 시간 자정에 다시 찬다. 보는 사람의 시각으로 바꿔 돌려준다. */
-export function resetTime(now = new Date()) {
-  const la = new Date(now.toLocaleString('en-US', { timeZone: 'America/Los_Angeles' }));
-  const left = 864e5 - (la.getHours() * 36e5 + la.getMinutes() * 6e4 + la.getSeconds() * 1e3);
-  return new Date(now.getTime() + left).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' });
+  throw last;
 }
