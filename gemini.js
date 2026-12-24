@@ -55,6 +55,7 @@ async function keep(key, model, text) {
     kept[id] = { name: j.name, until: Date.now() + HOLD }; return { id, name: j.name, usd: rent(n) + (more ? 0 : cost(model, n, 0)) };
   } catch { kept[id] = { until: Date.now() + HOLD }; return { id, usd: 0 }; }
 }
+const MOST = 2500; // 답 하나의 최대 토큰. 평소에는 수백이다. 두지 않으면 가끔 6만 5천까지 끝없이 쓰고, 기다리다 끊어도 그 값이 다 나간다
 const busy = {}; // 모델별: 이 시각까지 쉬게 둠, 연속으로 붐빈 횟수
 /** prompt는 글 하나이거나 { system: 그가 누구인지, turns: 살아온 흐름 }이다.
  * 한 모델이 붐비거나 한도에 걸리면 곧바로 다음 모델로 넘어간다. 전부 막혔을 때만 기다린다. */
@@ -68,13 +69,13 @@ export async function ask({ key, list, safety }, prompt, { onWait, onLog, alive 
     if (!alive()) throw { code: 'cancelled' };
     const box = hold && prompt.system ? await keep(key, model, prompt.system) : null; let use = { usd: box?.usd || undefined }; const from = Date.now(), log = e => onLog?.({ t: from, model, ms: Date.now() - from, ...use, ...(e ? { code: e.code, status: e.status, msg: e.msg } : { ok: 1 }) });
     try {
-      const j = await call(key, `models/${model}:generateContent`, { ...(box?.name ? { cachedContent: box.name } : prompt.system && { systemInstruction: { parts: [{ text: prompt.system }] } }), contents: (prompt.turns ?? [{ role: 'user', text: prompt }]).map(x => ({ role: x.role, parts: [{ text: x.text }] })), generationConfig: { responseMimeType: 'application/json', ...(!lite(model) && ver(model) >= 3 && { thinkingConfig: { thinkingLevel: 'low' } }) }, ...(safety && { safetySettings: safety }) }, lite(model) ? 45e3 : 20e3); // 큰 모델의 답은 늘 8초 안에 왔다. 그보다 훨씬 길면 멈춘 것이다
+      const j = await call(key, `models/${model}:generateContent`, { ...(box?.name ? { cachedContent: box.name } : prompt.system && { systemInstruction: { parts: [{ text: prompt.system }] } }), contents: (prompt.turns ?? [{ role: 'user', text: prompt }]).map(x => ({ role: x.role, parts: [{ text: x.text }] })), generationConfig: { responseMimeType: 'application/json', maxOutputTokens: MOST, ...(!lite(model) && ver(model) >= 3 && { thinkingConfig: { thinkingLevel: 'low' } }) }, ...(safety && { safetySettings: safety }) }, lite(model) ? 45e3 : 20e3); // 답은 늘 8초 안에 왔다. 그보다 길면 끝없이 쓰고 있는 것이다
       const u = j.usageMetadata ?? {}, put = u.promptTokenCount ?? 0, out = (u.candidatesTokenCount ?? 0) + (u.thoughtsTokenCount ?? 0); use = { put, hit: u.cachedContentTokenCount, out, usd: cost(model, put, out, u.cachedContentTokenCount) + (box?.usd ?? 0) };
       const text = (j.candidates?.[0]?.content?.parts ?? []).filter(p => !p.thought).map(p => p.text ?? '').join('');
       if (!text) throw { code: 'refused', msg: j.promptFeedback?.blockReason ?? j.candidates?.[0]?.finishReason };
       const value = parse(text); busy[model] = 0; log(); return value;
     } catch (x) {
-      const e = last = x?.code ? x : { code: 'upstream_error', msg: String(x) }; if (e.slow) use = { usd: cost(model, Math.ceil(JSON.stringify(prompt).length / 2), 300) + (box?.usd ?? 0) }; log(e); // 기다리다 끊은 답도 돈이 나갔다고 친다
+      const e = last = x?.code ? x : { code: 'upstream_error', msg: String(x) }; if (e.slow) use = { usd: cost(model, Math.ceil(JSON.stringify(prompt).length / 2), MOST) + (box?.usd ?? 0) }; log(e); // 기다리다 끊은 답도 돈이 나갔다고 친다
       if (box?.name && [400, 403, 404].includes(e.status)) { kept[box.id] = { until: Date.now() + HOLD }; continue; } // 맡겨 둔 글이 사라졌으면 통째로 다시 보낸다
       if (e.code === 'bad_key' || e.code === 'no_credit') throw e;
       if (e.code === 'overloaded') { busy[model] = (busy[model] ?? 0) + 1; rest[model] = Date.now() + (e.slow ? 60e3 : Math.min(60e3, 4e3 * 2 ** busy[model])); }
