@@ -51,7 +51,7 @@ function flush(end) {
   live.f = live.f.filter(f => f[0] > Date.now() - 14 * 60 * MIN).slice(-900); live.mem = live.mem.slice(-90); live.calls = live.calls.slice(-80); live.updated = Date.now(); live.rest = error === 'budget' ? (pay() >= CAP ? Date.parse(today()) + 900 * MIN : 0) : error === 'daily' && llm.resetAt ? llm.resetAt() : error ? Date.now() + 10 * MIN : 0; live.why = live.rest ? error : null; live.spend = { ...spend, cap: CAP }; st.spend = spend; delete live.until; delete live.next; // 막혔으면 10분 뒤에나 다시 깨우게 한다
   live.mind = Object.fromEntries(['zen', 'kai'].map(id => [id, { self: W.S.self?.[id], view: W.S.view[id], goal: [W.S.goals[id]?.next?.text, W.S.goals[id]?.hold?.text].filter(Boolean) }]));
   live.traces = W.S.traces.map(x => [x.room, x.text]);
-  st.S = W.S; st.rest = Object.fromEntries(Object.entries(llm.rest ?? {}).filter(([, t]) => t > Date.now() + 5 * MIN)); write('state', st); write('live', live); write('talk', talk.slice(-6000));
+  st.S = W.S; st.rest = Object.fromEntries(Object.entries(llm.rest ?? {}).filter(([, t]) => t > Date.now() + 5 * MIN)); st.kept = Object.fromEntries(Object.entries(llm.kept ?? {}).filter(([, k]) => k.until > Date.now())); write('state', st); write('live', live); write('talk', talk.slice(-6000));
   if (end) { const from = log.at(-1)?.[0] ?? 0; for (const e of W.S.log) { const row = e.n > from && logRow(e); if (row) log.push(row); } write('log', log.slice(-12000)); }
   if (process.env.SAVE) execFileSync('bash', ['live/save.sh'], { stdio: 'inherit' }); saved = Date.now();
 }
@@ -61,10 +61,11 @@ W.onEvent = ev => {
   if (ev.line && ev.type !== 'mutter') talk.push([st.at, ev.day, ev.t, ev.who, ev.line, +(ev.type === 'message')]);
 };
 try {
-  Object.assign(llm.rest ?? {}, st.rest);
+  Object.assign(llm.rest ?? {}, st.rest); Object.assign(llm.kept ?? {}, st.kept);
   const list = LLM_MODELS ? LLM_MODELS.split(',').map(m => m.trim()) : await llm.models(KEY); if (!list.length) throw { code: 'no_model' };
-  const small = list.filter(m => llm.light?.(m)); // 큰 모델은 하루 몫이 적어서 중요한 순간에만 쓴다. 다 쓰면 가벼운 모델이, 그것도 다 쓰면 한도가 찰 때까지 멈춘다
-  const ask = (p, what, big) => { if (pay() >= (WATCH ? CAP : IDLE)) throw { code: 'budget', msg: `오늘 ${spend.usd.toFixed(3)}달러` }; return llm.ask({ key: KEY, list: big || !small.length ? list : small, safety }, p, { onLog: c => { pay(c.usd); used.put += c.put ?? 0; used.hit += c.hit ?? 0; live.calls.push({ ...c, what }); if (!c.ok) say(`실패 ${c.code} ${c.status ?? ''} ${c.model} ${c.msg ?? ''}`); }, onWait: s => say(`모두 붐벼서 ${s}초 기다림`) }); };
+  const small = list.filter(m => llm.light?.(m)), main = list.filter(m => !small.includes(m)).slice(0, 1); // 큰 모델은 중요한 순간에만 쓰고, 막히면 가벼운 모델이 잠깐 대신한다. 일기는 오래 남으므로 대신 쓰게 하지 않고 큰 모델이 풀릴 때까지 기다린다
+  const pickList = how => (!small.length || !main.length ? list : how === 'diary' ? main : how ? [...main, ...small.toReversed()] : small);
+  const ask = (p, what, how) => { if (pay() >= (WATCH ? CAP : IDLE)) throw { code: 'budget', msg: `오늘 ${spend.usd.toFixed(3)}달러` }; return llm.ask({ key: KEY, list: pickList(how), safety }, p, { hold: WATCH, alive: () => Date.now() - began < LIMIT + 2 * MIN, onLog: c => { pay(c.usd); used.put += c.put ?? 0; used.hit += c.hit ?? 0; live.calls.push({ ...c, what }); if (!c.ok) say(`실패 ${c.code} ${c.status ?? ''} ${c.model} ${c.msg ?? ''}`); }, onWait: s => say(`모두 붐벼서 ${s}초 기다림`) }); };
   while (Date.now() - began < LIMIT) {
     // 부탁이 실패하면 그 순간을 지어내지 않고, 다음 실행 때 같은 순간부터 다시 묻는다
     if (st.close) { await closeDay(W, st.close, ask); live.mem.push({ at: st.at, day: st.close }); say(`${st.close}일째를 돌아봄`); st.close = 0; continue; }
@@ -80,7 +81,7 @@ try {
     if (live.f.length) live.f.at(-1)[2] = snap(W.S);
     if (Date.now() - saved > 20e3) flush(); // 따라잡는 동안에도 진행된 데까지 바로 보이게
   }
-} catch (e) { error = e?.code ?? String(e); say(`멈춤: ${error} ${e?.msg ?? ''}`); if (!e?.code) console.error(e); if (error !== 'budget') live.calls.push({ t: Date.now(), ms: 0, model: '', what: '이번 회차 중단', code: error, msg: e?.msg }); }
+} catch (e) { error = e?.code ?? String(e); say(`멈춤: ${error} ${e?.msg ?? ''}`); if (!e?.code) console.error(e); if (error === 'cancelled') error = null; else if (error !== 'budget') live.calls.push({ t: Date.now(), ms: 0, model: '', what: '이번 회차 중단', code: error, msg: e?.msg }); }
 flush(true);
 say(`보낸 글 ${used.put}, 그중 깎인 것 ${used.hit}`); say(`쓴 돈: 오늘 ${spend.usd.toFixed(4)}달러, 모두 ${spend.all.toFixed(4)}달러`);
 say(`판단 ${turns}번, 이야기 속 ${W.S.day}일째 ${new Date(W.S.t).toISOString().slice(11, 16)}`);
