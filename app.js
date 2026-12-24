@@ -26,9 +26,10 @@ function catchUp() {
 }
 /** 말과 행동, 속마음을 처음부터 모두. 저장된 기록에, 그 뒤로 방금 올라온 장면을 잇는다. 오래 켜 두어 그 사이가 비면 기록을 다시 읽는다. */
 let log = null;
-const holed = () => !log || (data?.f[0]?.[1].n ?? 0) > (log.at(-1)?.[0] ?? 0) + 1;
+const older = () => (log?.at(-1)?.[0] ?? 0) > (data?.f.at(-1)?.[1].n ?? 0) + 60; // 첫날부터 다시 시작하기 전의 기록
+const holed = () => !log || older() || (data?.f[0]?.[1].n ?? 0) > (log.at(-1)?.[0] ?? 0) + 1;
 const loadLog = async () => { if (holed()) { const d = await get('log'); if (Array.isArray(d)) log = d; else if (d === 'none') log = []; } };
-const rows = () => { const last = log?.at(-1)?.[0] ?? 0; return [...(log ?? []).map(x => x.slice(1)), ...(data?.f ?? []).map(f => f[1]).filter(e => e.n > last).map(logRow).filter(Boolean).map(x => x.slice(1))]; };
+const rows = () => { const base = older() ? [] : log ?? [], last = base.at(-1)?.[0] ?? 0; return [...base.map(x => x.slice(1)), ...(data?.f ?? []).map(f => f[1]).filter(e => e.n > last).map(logRow).filter(Boolean).map(x => x.slice(1))]; };
 async function save() {
   await loadLog();
   const file = new File([logText(rows(), data?.mem)], '402호 로그.txt', { type: 'text/plain' });
