@@ -29,5 +29,6 @@ AI 바꾸는 법: 같은 화면의 Variables에 `LLM_MODELS`(모델 이름을 �
 | `guard.js` | 답 검사. 걸리면 이유를 알려 주고 다시 묻는다 |
 | `gemini.js` | Gemini 호출, 붐비거나 한도에 걸리면 다른 모델로 전환 |
 | `api/wake.mjs`, `api/now.mjs` | 보고 있는 동안 깨우기, 최신 기록 읽기 (Vercel) |
+| `mock.js` | 시험용 가짜 AI. 구조를 고친 뒤에는 이걸로 먼저 돌려 본다 |
 | `live/run.mjs` | 백그라운드에서 세계를 앞으로 돌린다 |
 | `app.js`, `view.js`, `plan.js`, `index.html` | 화면 |

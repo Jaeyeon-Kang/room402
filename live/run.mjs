@@ -26,7 +26,7 @@ const snap = S => ({
 /** 이야기 속 시간이 실제로 얼마나 걸리는가. 같이 있을 때 오가는 말은 실제와 같은 속도, 조용한 시간은 절반, 둘 다 없거나 자면 건너뛴다. */
 const mode = W => (!W.awakeHome().length ? 'empty' : W.hears() ? 'near' : 'alone');
 function pace(gap, how) {
-  if (WATCH) return Math.min(gap, { near: 20e3, alone: 10e3, empty: 3e3 }[how]); // 보고 있는 사람을 기다리게 하지 않는다: 말이 오갈 때만 실제 속도, 조용한 시간은 몇 초로 건너뛴다
+  if (WATCH) return Math.min(gap, { near: 20e3, alone: 30e3, empty: 1e3 }[how]); // 보고 있을 때: 말이 오갈 때는 실제 속도, 혼자 깨어 있으면 한 번에 30초, 둘 다 자거나 나가 있으면(AI를 부르지 않는다) 바로 건너뛴다
   if (how === 'empty') return Math.min(gap / 2, 4 * MIN);
   const free = how === 'near' ? 2 * MIN : MIN; return Math.min(gap, free) + Math.max(0, gap - free) / 2;
 }
@@ -44,7 +44,7 @@ const due = () => (st.turn || st.close || !st.t ? 0 : st.at + pace(Math.min(W.S.
 let saved = Date.now();
 function flush(end) {
   for (const m of live.mem) Object.assign(m, (({ facts, zen, kai }) => ({ facts, zen, kai }))(W.S.mem.find(x => x.day === m.day) ?? m));
-  live.f = live.f.filter(f => f[0] > Date.now() - 14 * 60 * MIN).slice(-900); live.mem = live.mem.slice(-90); live.calls = live.calls.slice(-80); live.updated = Date.now(); live.rest = error ? Date.now() + 10 * MIN : 0; live.why = error; delete live.until; delete live.next; // 막혔으면 10분 뒤에나 다시 깨우게 한다
+  live.f = live.f.filter(f => f[0] > Date.now() - 14 * 60 * MIN).slice(-900); live.mem = live.mem.slice(-90); live.calls = live.calls.slice(-80); live.updated = Date.now(); live.rest = error === 'daily' && llm.resetAt ? llm.resetAt() : error ? Date.now() + 10 * MIN : 0; live.why = error; delete live.until; delete live.next; // 막혔으면 10분 뒤에나 다시 깨우게 한다
   st.S = W.S; st.rest = Object.fromEntries(Object.entries(llm.rest ?? {}).filter(([, t]) => t > Date.now() + 5 * MIN)); write('state', st); write('live', live); write('talk', talk.slice(-6000));
   if (end) { const from = log.at(-1)?.[0] ?? 0; for (const e of W.S.log) if (e.n > from && (e.line || e.thought)) log.push([e.n, e.day, e.t, e.who, e.line ?? null, e.type === 'message' ? 1 : e.type === 'mutter' ? 2 : 0, e.thought ?? null]); write('log', log.slice(-12000)); }
   if (process.env.SAVE) execFileSync('bash', ['live/save.sh'], { stdio: 'inherit' }); saved = Date.now();
@@ -57,7 +57,8 @@ W.onEvent = ev => {
 try {
   Object.assign(llm.rest ?? {}, st.rest);
   const list = LLM_MODELS ? LLM_MODELS.split(',').map(m => m.trim()) : await llm.models(KEY); if (!list.length) throw { code: 'no_model' };
-  const ask = (p, what) => llm.ask({ key: KEY, list, safety }, p, { onLog: c => { live.calls.push({ ...c, what }); if (!c.ok) say(`실패 ${c.code} ${c.status ?? ''} ${c.model} ${c.msg ?? ''}`); }, onWait: s => say(`모두 붐벼서 ${s}초 기다림`) });
+  const small = list.filter(m => llm.light?.(m)); // 큰 모델은 하루 몫이 적어서 중요한 순간에만 쓴다. 다 쓰면 가벼운 모델이, 그것도 다 쓰면 한도가 찰 때까지 멈춘다
+  const ask = (p, what, big) => llm.ask({ key: KEY, list: big || !small.length ? list : small, safety }, p, { onLog: c => { live.calls.push({ ...c, what }); if (!c.ok) say(`실패 ${c.code} ${c.status ?? ''} ${c.model} ${c.msg ?? ''}`); }, onWait: s => say(`모두 붐벼서 ${s}초 기다림`) });
   while (Date.now() - began < LIMIT) {
     // 부탁이 실패하면 그 순간을 지어내지 않고, 다음 실행 때 같은 순간부터 다시 묻는다
     if (st.close) { await closeDay(W, st.close, ask); live.mem.push({ at: st.at, day: st.close }); say(`${st.close}일째를 돌아봄`); st.close = 0; continue; }
