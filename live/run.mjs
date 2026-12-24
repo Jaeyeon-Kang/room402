@@ -39,7 +39,7 @@ const st = keep ? old : { world: WORLD, S: World.fresh().S, at: 0, t: 0 }; // at
 const live = keep ? read('live', null) : { v: 2, f: [], mem: [], calls: [] }, talk = keep ? read('talk', []) : [], log = keep ? read('log', []) : []; // log: 말과 행동, 속마음을 처음부터 모두 남긴 기록
 const today = () => new Date(Date.now() + 540 * MIN).toISOString().slice(0, 10), spend = old?.spend ?? { day: today(), usd: 0, all: 0 }; // 한국 날짜로 센다. 세계를 새로 시작해도 이어 센다
 function pay(usd = 0) { if (spend.day !== today()) { spend.day = today(); spend.usd = 0; } spend.usd += usd; spend.all += usd; return spend.usd; }
-const W = new World(st.S), began = Date.now(); let turns = 0, error = null;
+const W = new World(st.S), began = Date.now(); let turns = 0, error = null; const used = { put: 0, hit: 0 };
 if (st.at > began) { for (const x of [...live.f, ...talk]) x[0] = Math.min(x[0], began); for (const m of live.mem) m.at = Math.min(m.at, began); st.at = began; } // 앞서 가 있던 이야기는 지금 다 보여 준다
 if (st.at) st.at = Math.max(st.at, WATCH ? began : began - 12 * 60 * MIN); // 반나절 넘게 못 깨어났으면 그 앞은 건너뛴다
 /** 다음 순간이 실제로 언제 오는가 */
@@ -64,7 +64,7 @@ try {
   Object.assign(llm.rest ?? {}, st.rest);
   const list = LLM_MODELS ? LLM_MODELS.split(',').map(m => m.trim()) : await llm.models(KEY); if (!list.length) throw { code: 'no_model' };
   const small = list.filter(m => llm.light?.(m)); // 큰 모델은 하루 몫이 적어서 중요한 순간에만 쓴다. 다 쓰면 가벼운 모델이, 그것도 다 쓰면 한도가 찰 때까지 멈춘다
-  const ask = (p, what, big) => { if (pay() >= (WATCH ? CAP : IDLE)) throw { code: 'budget', msg: `오늘 ${spend.usd.toFixed(3)}달러` }; return llm.ask({ key: KEY, list: big || !small.length ? list : small, safety }, p, { onLog: c => { pay(c.usd); live.calls.push({ ...c, what }); if (!c.ok) say(`실패 ${c.code} ${c.status ?? ''} ${c.model} ${c.msg ?? ''}`); }, onWait: s => say(`모두 붐벼서 ${s}초 기다림`) }); };
+  const ask = (p, what, big) => { if (pay() >= (WATCH ? CAP : IDLE)) throw { code: 'budget', msg: `오늘 ${spend.usd.toFixed(3)}달러` }; return llm.ask({ key: KEY, list: big || !small.length ? list : small, safety }, p, { onLog: c => { pay(c.usd); used.put += c.put ?? 0; used.hit += c.hit ?? 0; live.calls.push({ ...c, what }); if (!c.ok) say(`실패 ${c.code} ${c.status ?? ''} ${c.model} ${c.msg ?? ''}`); }, onWait: s => say(`모두 붐벼서 ${s}초 기다림`) }); };
   while (Date.now() - began < LIMIT) {
     // 부탁이 실패하면 그 순간을 지어내지 않고, 다음 실행 때 같은 순간부터 다시 묻는다
     if (st.close) { await closeDay(W, st.close, ask); live.mem.push({ at: st.at, day: st.close }); say(`${st.close}일째를 돌아봄`); st.close = 0; continue; }
@@ -82,6 +82,6 @@ try {
   }
 } catch (e) { error = e?.code ?? String(e); say(`멈춤: ${error} ${e?.msg ?? ''}`); if (!e?.code) console.error(e); if (error !== 'budget') live.calls.push({ t: Date.now(), ms: 0, model: '', what: '이번 회차 중단', code: error, msg: e?.msg }); }
 flush(true);
-say(`쓴 돈: 오늘 ${spend.usd.toFixed(4)}달러, 모두 ${spend.all.toFixed(4)}달러`);
+say(`보낸 글 ${used.put}, 그중 깎인 것 ${used.hit}`); say(`쓴 돈: 오늘 ${spend.usd.toFixed(4)}달러, 모두 ${spend.all.toFixed(4)}달러`);
 say(`판단 ${turns}번, 이야기 속 ${W.S.day}일째 ${new Date(W.S.t).toISOString().slice(11, 16)}`);
 process.exit(0);
