@@ -381,7 +381,7 @@ export class World {
     const noise = SOUND[x.act?.split(':')[0]], ears = noise && x.type !== 'blocked' ? this.awakeHome().filter(i => !x.seen.includes(i)) : [];
     const ev = this.emit(id, me.loc, x.type, x.text, x.seen, {
       sound: ears.length ? { by: ears, text: noise } : undefined,
-      line: x.line, gesture: e?.gesture || null, thought: e?.thought || null, tag: e?.tag || null, act: x.act,
+      line: x.line, gesture: e?.gesture || null, thought: e?.thought || null, tag: e?.tag || null, act: x.act, minutes: e?.minutes || undefined,
       delta: this.mood(id, e?.mood), heard: x.heard, past: me.past || undefined, hint: hint || undefined,
     });
     me.past = null; 

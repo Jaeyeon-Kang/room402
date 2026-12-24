@@ -38,7 +38,7 @@ const st = keep ? old : { world: WORLD, S: World.fresh().S, at: 0, t: 0 }; // at
 const live = keep ? read('live', null) : { v: 2, f: [], mem: [], calls: [] }, talk = keep ? read('talk', []) : [], log = keep ? read('log', []) : []; // log: 말과 속마음을 처음부터 모두 남긴 기록
 const W = new World(st.S), began = Date.now(); let turns = 0, error = null;
 if (st.at > began) { for (const x of [...live.f, ...talk]) x[0] = Math.min(x[0], began); for (const m of live.mem) m.at = Math.min(m.at, began); st.at = began; } // 앞서 가 있던 이야기는 지금 다 보여 준다
-if (st.at) st.at = Math.max(st.at, began - 12 * 60 * MIN); // 반나절 넘게 못 깨어났으면 그 앞은 건너뛴다
+if (st.at) st.at = Math.max(st.at, WATCH ? began : began - 12 * 60 * MIN); // 반나절 넘게 못 깨어났으면 그 앞은 건너뛴다
 /** 다음 순간이 실제로 언제 오는가 */
 const due = () => (st.turn || st.close || !st.t ? 0 : st.at + pace(Math.min(W.S.ag.zen.wake, W.S.ag.kai.wake, W.due()[0]) - st.t, st.how));
 let saved = Date.now();

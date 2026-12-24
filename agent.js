@@ -32,7 +32,7 @@ const level = v => ['매우 낮음', '낮음', '보통', '높음', '매우 높�
 const other = id => (id === 'zen' ? 'kai' : 'zen');
 const RULES = `쓰는 법
 - 독립한 성인 둘의 현실적이고 거친 동거 일상이다. 미성숙함, 방어기제, 집요함, 거친 말투를 순하게 고치지 않는다. 훈훈한 화해나 교훈, 건강한 소통으로 끌고 가지 않는다.
-- 지금 이 순간의 너로서 정한다. 보여 주려고 꾸미지 않는다. 대부분의 순간은 평범하다.
+- 보여 주려고 꾸미지 않는다. 대부분의 순간은 평범하다.
 - 말을 해야 할 의무도, 대화를 이어 가거나 매듭지을 의무도 없다. 할 말이 있으면 하고, 없으면 하지 않는다. 할 일이 있으면 그걸 한다.
 - 상대의 속은 알 수 없다. 보고 들은 것으로 짐작할 뿐이고, 틀릴 수 있다.
 - 말은 실제로 입 밖에 낼 만큼만 짧게 한다. 상황에 맞는 건조한 욕설, 거친 반말, 짜증, 냉소, 노골적인 심리전, 침묵과 무시는 써도 된다.
@@ -61,8 +61,23 @@ function remembered(S, id, now, since) {
 }
 const block = (title, lines) => (lines.length ? `[${title}]\n${lines.join('\n')}` : null);
 /** 이 사람이 지금 알 수 있는 것만 모은다. 상대의 속마음, 상태 수치, 메모, 일기, 바깥일은 들어오지 않는다. */
-export function perceive(W, id) {
-  const S = W.S, me = S.ag[id], ot = S.ag[other(id)], o = NAME[other(id)], next = me.outings[0], seen = perceived(S, id), since = known(S, id).slice(-18)[0]?.t ?? S.t, { days, notes } = remembered(S, id, seen.slice(-4).join(' ') + S.chores.join(' '), since);
+const caps = id => Object.entries(STAT).filter(([, s]) => s[0] === id).map(([k, s]) => `"${k}": -${s[3]}~${s[3]}`).join(', ');
+/** AI 회사의 안전 필터에 막히거나 깨진 답은 빈 답으로 친다. 같은 순간에 영영 멈춰 있지 않게 하기 위해서다. */
+const blocked = e => { if (['refused', 'invalid_json'].includes(e?.code)) return null; throw e; };
+/** 본인이 겪어 온 흐름. 보고 들은 일은 세상이 건넨 것으로, 제 생각과 행동은 제가 한 것으로 이어 붙인다. */
+function stream(S, id, n = 24) {
+  const turns = []; let world = [];
+  for (const e of known(S, id).slice(-n)) {
+    if (e.who !== id || !e.thought) { world.push(perceived({ log: [e], t: S.t, day: S.day }, id)[0]); continue; }
+    turns.push({ role: 'user', text: [...world, `(${when(S, e.t)})`].join('\n') });
+    turns.push({ role: 'model', text: JSON.stringify({ thought: e.thought, act: e.act, dialogue: e.line, gesture: e.gesture, minutes: e.minutes ?? 15, mood: e.delta ?? {}, tag: e.tag, remember: null }) });
+    world = e.text ? [`${when(S, e.t)} ${e.text}`] : [];
+  }
+  return { turns, world };
+}
+/** 그 사람에게 건네는 전부. system은 그가 누구이고 무엇을 기억하는지, turns는 지금까지 살아온 흐름과 지금 이 순간이다. */
+export function promptTurn(W, id) {
+  const S = W.S, me = S.ag[id], ot = S.ag[other(id)], o = NAME[other(id)], next = me.outings[0], recent = known(S, id).slice(-24), since = recent[0]?.t ?? S.t, { days, notes } = remembered(S, id, perceived(S, id, 4).join(' ') + S.chores.join(' '), since);
   const earlier = known(S, id).filter(e => e.day === S.day && e.t < since && e.line && (e.heard || e.type === 'message')).slice(-20).map(e => `${hhmm(e.t)} ${e.who === id ? '나' : o}: "${e.line}"`);
   const here = [];
   if (me.out) here.push(`나는 ${me.out.work ? '회사에' : '밖에'} 있다. 잠깐 휴대폰을 봤다.`);
@@ -76,37 +91,32 @@ export function perceive(W, id) {
     here.push(ate.length ? `지난 여덟 시간 동안 집에서 먹고 마신 것: ${ate.join(', ')}.` : '지난 여덟 시간 동안 집에서 먹은 것은 없다.');
     const hint = id === 'zen' ? W.hint() : null; if (hint) here.push(`${o} 쪽에서 귀에 들어온 것: ${hint}`);
   }
-  return [
+  const system = [
     WHO[id],
+    '너는 이 사람으로 살고 있다. 이어지는 기록은 네가 직접 겪고, 생각하고, 한 일이다. 이 사람을 설명하거나 연기하지 않는다. 방금까지의 너에서 이어지는 다음 순간을 산다.',
+    S.self?.[id] && `[요즘의 나]\n${S.self[id]}`,
     S.view[id] && `[네가 요즘 ${o}를 보는 눈]\n${S.view[id]}`,
     block('며칠 사이의 기억', days.map(m => `${m.day}일째. [객관적 사실] ${[...m[id + 'Facts'], m[id + 'Event']].filter(Boolean).join(' ')}${m[id] ? ` [당시 내 해석] ${m[id]}` : ''}`)),
     block('잊지 않으려고 새겨 둔 것', notes.map(x => `- (${x.day}일째에) ${x.text}`)),
+    block('오늘 앞서 둘이 나눈 말', earlier),
+    RULES,
+    `[답하는 법] 매 순간 JSON 객체 하나로만 답한다.
+{"thought": 지금 속으로 하는 생각 1~2문장, "act": 그 순간 할 수 있는 일의 코드 중 하나. 실제로 일어나는 일은 이것뿐이다. 자리를 옮기려면 가는 코드를 고른다, "dialogue": 소리 내어 하는 말이나 보내는 문자. 없으면 null (다른 일을 하면서 말할 수도 있다), "gesture": 네 동작 한 문장 또는 null, "minutes": 이 일을 하고 나서 다음 일을 정할 때까지 지날 시간. 5~60분 사이 숫자. 그 사이에 누가 오거나 말을 걸거나 문자가 오면 바로 알아차린다. 말을 주고받는 동안은 몇십 초씩 흐르므로 무시된다, "mood": {${caps(id)}} (이번 순간에 달라진 만큼. 대개 0), "tag": 감정 한두 단어, "remember": 며칠 뒤에도 알아야 할 새로운 사실 한 문장. 중요한 약속, 싸움, 눈에 밟힌 말이나 행동이 있으면 적고, 평범한 일상이면 null. 오늘, 내일 대신 요일로 쓴다}`,
+  ].filter(Boolean).join('\n\n');
+  const { turns, world } = stream(S, id);
+  turns.push({ role: 'user', text: [
+    world.join('\n'),
     block('네 상태', Object.entries(me.stats).map(([k, v]) => `- ${SCALE[k]}: ${level(v)}${MEANS[k] ? ` (${MEANS[k]})` : ''}`)),
     block('할 일', [...me.tasks.filter(t => t.left).map(t => `- ${t.title} (남은 분량 ${t.left})`), next && !me.out && `- 늦어도 ${hhmm(next.leave)}에는 출근해야 한다`, S.chores.length && `- 밀린 집안일: ${W.choreNames().join(', ')}`].filter(Boolean)),
     me.memo && `[오늘 밖에서 있었던 일. ${o}는 모른다]\n${me.memo}`,
     id === 'kai' && me.hint && `[안에서 올라오는 것]\n${me.hint}`,
     me.past && `[불쑥 떠오른 장면. 어디서 본 건지 모른다]\n${me.past}`,
-    block('오늘 앞서 둘이 나눈 말', earlier),
-    block('조금 전까지 네가 보고 들은 일', seen),
     `[지금] ${S.day}일째 ${WD[weekday(S)]}요일 ${hhmm(S.t)}, ${S.weather}.${isWeekend(S) ? ' 쉬는 날이다.' : ''}\n${here.join(' ')}`,
-  ].filter(Boolean).join('\n\n');
+    `[지금 할 수 있는 일]\n${W.options(id).map(([c, t]) => `${c} : ${t}`).join('\n')}`,
+  ].filter(Boolean).join('\n\n') });
+  return { system, turns };
 }
-const caps = id => Object.entries(STAT).filter(([, s]) => s[0] === id).map(([k, s]) => `"${k}": -${s[3]}~${s[3]}`).join(', ');
-export function promptTurn(W, id) {
-  const opts = W.options(id);
-  return `${perceive(W, id)}
 
-[지금 할 수 있는 일]
-${opts.map(([c, t]) => `${c} : ${t}`).join('\n')}
-
-${RULES}
-
-이 순간 너는 무엇을 하는가? JSON 객체 하나로만 답한다.
-{"thought": 지금 속으로 하는 생각 1~2문장, "act": 위 코드 중 하나. 실제로 일어나는 일은 이것뿐이다. 자리를 옮기려면 가는 코드를 고른다, "dialogue": 소리 내어 하는 말이나 보내는 문자. 없으면 null (다른 일을 하면서 말할 수도 있다), "gesture": 네 동작 한 문장 또는 null, "minutes": 이 일을 하고 나서 다음 일을 정할 때까지 지날 시간. 5~60분 사이 숫자. 그 사이에 누가 오거나 말을 걸거나 문자가 오면 바로 알아차린다. 말을 주고받는 동안은 몇십 초씩 흐르므로 무시된다, "mood": {${caps(id)}} (이번 순간에 달라진 만큼. 대개 0), "tag": 감정 한두 단어, "remember": 며칠 뒤에도 알아야 할 새로운 사실 한 문장. 중요한 약속, 싸움, 눈에 밟힌 말이나 행동이 있으면 적고, 평범한 일상이면 null. 오늘, 내일 대신 요일로 쓴다}`;
-}
-/** AI 회사의 안전 필터에 막히거나 깨진 답은 빈 답으로 친다. 같은 순간에 영영 멈춰 있지 않게 하기 위해서다. */
-const blocked = e => { if (['refused', 'invalid_json'].includes(e?.code)) return null; throw e; };
-/** 한 순간의 결정. 답이 규칙에 걸리면 이유를 알려 주고 최대 2번 다시 묻는다. 그래도 안 되면 아무것도 하지 않은 것으로 친다. */
 /** 자는 사람에게는 깰지 말지만 묻는다. */
 function promptStir(W, id) {
   const S = W.S, me = S.ag[id], e = S.log.find(x => x.n === me.stir.n), o = NAME[other(id)];
@@ -126,9 +136,9 @@ stay : 깨지 않고 계속 잔다
 }
 export async function decide(W, id, ask) {
   if (W.S.ag[id].stir) return { act: (await ask(promptStir(W, id), `${NAME[id]}가 깰지`).catch(blocked))?.act === 'wake' ? 'wake' : 'stay' };
-  const S = W.S, base = promptTurn(W, id), codes = W.options(id).map(o => o[0]), mine = S.log.filter(e => e.who === id && e.line).slice(-8).map(e => e.line); let fix = '';
+  const S = W.S, { system, turns } = promptTurn(W, id), last = turns.pop().text, codes = W.options(id).map(o => o[0]), mine = S.log.filter(e => e.who === id && e.line).slice(-8).map(e => e.line); let fix = '';
   for (let n = 0; n < 3; n++) {
-    const { turn, why } = inspect(await ask(base + fix, `${NAME[id]}의 판단${n ? ' (다시)' : ''}`).catch(blocked), codes, mine);
+    const { turn, why } = inspect(await ask({ system, turns: [...turns, { role: 'user', text: last + fix }] }, `${NAME[id]}의 판단${n ? ' (다시)' : ''}`).catch(blocked), codes, mine);
     if (turn) return turn;
     fix = `\n\n방금 네 답은 받아들일 수 없었다. 이유: ${why}. 그 점만 고쳐 다시 답한다.`;
   }
@@ -139,7 +149,7 @@ export async function reflect(W, id, day, fact, ask) {
   const S = W.S, o = NAME[other(id)];
   const seen = perceived({ ...S, log: S.log.filter(e => e.day === day) }, id, 60);
   const r = await ask(`${WHO[id]}
-${S.view[id] ? `\n[지금까지 네가 ${o}를 보던 눈]\n${S.view[id]}\n` : ''}
+${S.self?.[id] ? `\n[어제까지의 나]\n${S.self[id]}\n` : ''}${S.view[id] ? `\n[지금까지 네가 ${o}를 보던 눈]\n${S.view[id]}\n` : ''}
 [${day}일째에 네가 보고 들은 일]
 ${seen.join('\n') || '별일이 없었다.'}
 
@@ -147,14 +157,14 @@ ${seen.join('\n') || '별일이 없었다.'}
 ${fact.join('\n')}
 
 자기 전에 오늘을 돌아본다. JSON 객체 하나로만 답한다.
-{"event": 오늘 실제로 있었던 일 가운데 나중에도 기억에 남을 핵심 1~2문장. 네가 보고 들은 사실만, 해석 없이 쓴다. 평범한 하루였으면 null, "diary": 오늘 일기 1~2문장. 네 입장에서 쓴다. 잘못 짐작해도 된다, "view": 네가 ${o}를 보는 눈 2~3문장. 오늘의 객관적 사실에 근거한 변화만 반영한다. 달라진 게 없으면 거의 그대로 둔다}`, `${NAME[id]}의 일기`).catch(blocked);
+{"event": 오늘 실제로 있었던 일 가운데 나중에도 기억에 남을 핵심 1~2문장. 네가 보고 들은 사실만, 해석 없이 쓴다. 평범한 하루였으면 null, "diary": 오늘 일기 1~2문장. 네 입장에서 쓴다. 잘못 짐작해도 된다, "self": 요즘의 나. 무엇을 바라고 무엇이 걸리는지, 그래서 어떻게 하려는지 일인칭 2~3문장. 어제의 나에서 이어지게 쓴다, "view": 네가 ${o}를 보는 눈 2~3문장. 오늘의 객관적 사실에 근거한 변화만 반영한다. 달라진 게 없으면 거의 그대로 둔다}`, `${NAME[id]}의 일기`).catch(blocked);
   const ok = v => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 400) : null);
-  return { event: ok(r?.event), diary: ok(r?.diary), view: ok(r?.view) ?? S.view[id] };
+  return { self: ok(r?.self) ?? S.self?.[id] ?? null, event: ok(r?.event), diary: ok(r?.diary), view: ok(r?.view) ?? S.view[id] };
 }
 /** 하루를 닫는다: 객관적 사실은 코드가, 해석은 본인이 남긴다. */
 export async function closeDay(W, day, ask) {
   const S = W.S, zenFacts = facts(S, day, 'zen'), kaiFacts = facts(S, day, 'kai'), z = await reflect(W, 'zen', day, zenFacts, ask), k = await reflect(W, 'kai', day, kaiFacts, ask);
-  S.view = { zen: z.view, kai: k.view };
+  S.view = { zen: z.view, kai: k.view }; S.self = { zen: z.self, kai: k.self };
   S.mem.push({ day, t: S.t, facts: facts(S, day), zenFacts, kaiFacts, zen: z.diary, kai: k.diary, zenEvent: z.event, kaiEvent: k.event, spike: S.fired.some(f => S.t - f.t < DAY) });
   S.mem = S.mem.slice(-120);
 }

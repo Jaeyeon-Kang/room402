@@ -32,7 +32,15 @@ export function drawWorld(S) {
   $('where').innerHTML = ['zen', 'kai'].map(id => { const a = S.ag[id]; return `<p><b>${ICON[id]} ${NAME[id]}</b> ${a.loc === 'out' ? (a.out?.work ? '회사' : '외출 중') : a.asleep ? '자는 중' : a.loc === id ? '자기 방' : ROOM[a.loc][0]}</p>`; }).join('') + '<svg viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1.5 6 6.5l5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
   for (const k of Object.keys(STAT)) { const v = S.ag[STAT[k][0]].stats[k]; $('b-' + k).style.width = v + '%'; $('v-' + k).textContent = v; }
 }
-$('where').onclick = () => $('where').setAttribute('aria-expanded', $('stats').classList.toggle('open'));
+// 좁은 화면: 집 그림을 위로 밀면 접히고 아래로 밀면 펴진다. 손잡이를 눌러도 된다
+const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+function fold(on) { document.body.classList.toggle('fold', on); $('fold').setAttribute('aria-expanded', !on); $('fold').setAttribute('aria-label', on ? '집 그림 펴기' : '집 그림 접기'); store.set('room402.fold', on ? '1' : ''); }
+fold(store.get('room402.fold') === '1');
+let from = null, slid = false;
+$('sky').addEventListener('pointerdown', e => { from = e.clientY; slid = false; });
+addEventListener('pointerup', e => { if (from === null) return; const d = e.clientY - from; from = null; if (Math.abs(d) > 28) { slid = true; fold(d < 0); } });
+$('fold').onclick = () => { if (!slid) fold(!document.body.classList.contains('fold')); };
+$('where').onclick = () => { if (!slid) $('where').setAttribute('aria-expanded', $('stats').classList.toggle('open')); };
 let sayTimer;
 export function bubble(ev) {
   const el = $('say'); clearTimeout(sayTimer); if (!ev?.line) { el.hidden = true; return; }
@@ -69,21 +77,28 @@ $('down').onclick = () => { toEnd($('now')); $('down').hidden = true; };
 
 // ── 대화: 말한 것만 [날, 시각, 누구, 말, 문자 여부] ──
 let shown = 300;
-/** all: [일째, 시각, 누구, 말, 0 말·1 문자·2 혼잣말, 속마음]. deep이면 속마음까지 보여 준다. */
-export function drawTalk(all, how, deep) {
+export function drawTalk(all, how) {
   const box = $('talk'), stick = how === 'open' || (!how && atEnd(box)), was = box.scrollHeight - box.scrollTop; if (how === 'open') shown = 300; if (how === 'older') shown += 400;
   let p = null; const list = all.slice(-shown);
-  box.innerHTML = `<div><div class="pick"><button data-deep="0" aria-pressed="${!deep}">말만</button><button data-deep="1" aria-pressed="${!!deep}">속마음까지</button><button data-save>저장</button></div><ol class="feed">` + (all.length > shown ? '<li class="sys"><button data-older>이전 대화 더 보기</button></li>' : '') + (list.length ? '' : '<li class="blank">아직 나눈 말이 없어요.</li>') + list.map(x => {
-    const [day, t, who, text, kind, thought] = x, nd = p?.[0] !== day, gap = nd || t - p[1] > 10 * 60e3, head = gap || p[2] !== who; p = x;
-    return `${nd ? `<li class="day pin">${day}일째 ${dayName(t)}</li>` : ''}${gap ? `<li class="tm">${clock(t)}</li>` : ''}<li class="m ${who}${head ? ' new' : ''}"><i class="av">${head ? ICON[who] : ''}</i><div>${head ? `<b class="n">${NAME[who]}</b>` : ''}${text ? `<p class="l${kind === 2 ? ' alone' : ''}">${kind === 1 ? '<small>문자</small> ' : kind === 2 ? '<small>혼잣말</small> ' : ''}${esc(text)}</p>` : ''}${thought ? `<p class="th">${esc(thought)}</p>` : ''}</div></li>`;
-  }).join('') + '</ol></div>';
+  box.innerHTML = '<ol class="feed">' + (all.length > shown ? '<li class="sys"><button data-older>이전 대화 더 보기</button></li>' : '') + (list.length ? '' : '<li class="blank">아직 나눈 말이 없어요.</li>') + list.map(x => {
+    const [day, t, who, text, msg] = x, nd = p?.[0] !== day, gap = nd || t - p[1] > 10 * 60e3, head = gap || p[2] !== who; p = x;
+    return `${nd ? `<li class="day pin">${day}일째 ${dayName(t)}</li>` : ''}${gap ? `<li class="tm">${clock(t)}</li>` : ''}<li class="m ${who}${head ? ' new' : ''}"><i class="av">${head ? ICON[who] : ''}</i><div>${head ? `<b class="n">${NAME[who]}</b>` : ''}<p class="l">${msg ? '<small>문자</small> ' : ''}${esc(text)}</p></div></li>`;
+  }).join('') + '</ol>';
   if (how === 'older') box.scrollTop = box.scrollHeight - was; else if (stick) toEnd(box);
 }
-/** 말과 속마음을 글 파일로 옮긴다 */
+/** 말과 속마음을 글로 쭉 보여 준다. 글을 골라 놓은 동안에는 다시 그리지 않는다. rows: [일째, 시각, 누구, 말, 0 말·1 문자·2 혼잣말, 속마음] */
+let lines = 400;
+export function drawLog(rows, how) {
+  const box = $('text'), pre = $('plain'), stick = how === 'open' || (!how && atEnd(box)), was = box.scrollHeight - box.scrollTop; if (how === 'open') lines = 400; if (how === 'older') lines += 600;
+  if (!how && String(getSelection()) && box.contains(getSelection().anchorNode)) return;
+  $('oldlog').hidden = rows.length <= lines; pre.textContent = rows.length ? logText(rows.slice(-lines)) : '아직 기록이 없어요.';
+  if (how === 'older') box.scrollTop = box.scrollHeight - was; else if (stick) toEnd(box);
+}
+/** 말과 속마음을 글로 옮긴다 */
 export function logText(rows) {
   let day = 0;
-  return '402호 기록\n' + rows.map(([d, t, who, text, kind, thought]) => {
-    const top = d === day ? '' : `\n── ${d}일째 ${dayName(t)} ──\n`; day = d;
+  return rows.map(([d, t, who, text, kind, thought]) => {
+    const top = d === day ? '' : `${day ? '\n' : ''}── ${d}일째 ${dayName(t)} ──\n`; day = d;
     return `${top}\n${clock(t)} ${NAME[who]}${text ? `${kind === 1 ? ' (문자)' : kind === 2 ? ' (혼잣말)' : ''}: ${text}` : ''}${thought ? `\n   속마음: ${thought}` : ''}`;
   }).join('\n') + '\n';
 }
@@ -112,7 +127,7 @@ export const whenTab = f => { onTab = f; };
 export function setTab(t) {
   tab = t; document.body.dataset.tab = t;
   for (const b of $('tabs').children) b.setAttribute('aria-selected', b.dataset.t === t);
-  for (const id of ['now', 'talk', 'diary', 'more']) $(id).hidden = id !== t;
+  for (const id of ['now', 'talk', 'text', 'diary', 'more']) $(id).hidden = id !== t;
   $('down').hidden = true; onTab(t); if (t === 'now') toEnd($('now'));
 }
 $('tabs').onclick = e => { const b = e.target.closest('[data-t]'); if (b) setTab(b.dataset.t); };
