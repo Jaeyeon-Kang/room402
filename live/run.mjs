@@ -9,7 +9,7 @@ import { closeDay, decide } from '../agent.js';
 const { LLM_PROVIDER, LLM_MODELS, LLM_SAFETY } = process.env, llm = await import(`../${LLM_PROVIDER || 'gemini'}.js`), safety = LLM_SAFETY ? JSON.parse(LLM_SAFETY) : undefined;
 
 const DIR = process.env.LIVE_DIR ?? 'data', KEY = (process.env.LLM_API_KEY || process.env.GEMINI_API_KEY)?.trim();
-const WORLD = 9;               // 올리면 첫날부터 새로 시작한다
+const WORLD = 10;              // 올리면 첫날부터 새로 시작한다
 const MIN = 60e3;
 const WATCH = !!process.env.WATCH; // 누가 보고 있어서 깨운 실행
 const LIMIT = (WATCH ? 5 : 16) * MIN; // 한 번 실행하는 최대 시간. 보고 있으면 화면이 끝나기 전에 다음 실행을 부른다
