@@ -55,7 +55,7 @@ async function keep(key, model, text) {
     kept[id] = { name: j.name, until: Date.now() + HOLD }; return { id, name: j.name, usd: rent(n) + (more ? 0 : cost(model, n, 0)) };
   } catch { kept[id] = { until: Date.now() + HOLD }; return { id, usd: 0 }; }
 }
-const MOST = 2500; // 답 하나의 최대 토큰. 평소에는 수백이다. 두지 않으면 가끔 6만 5천까지 끝없이 쓰고, 기다리다 끊어도 그 값이 다 나간다
+const MOST = 4000; // 답 하나의 최대 토큰. 지금까지 가장 긴 답이 1,730이고, 이보다 길면 어차피 20초를 넘겨 버려졌다. 두지 않으면 가끔 6만 5천까지 끝없이 쓰고, 기다리다 끊어도 그 값이 다 나간다
 const busy = {}; // 모델별: 이 시각까지 쉬게 둠, 연속으로 붐빈 횟수
 /** prompt는 글 하나이거나 { system: 그가 누구인지, turns: 살아온 흐름 }이다.
  * 한 모델이 붐비거나 한도에 걸리면 곧바로 다음 모델로 넘어간다. 전부 막혔을 때만 기다린다. */
