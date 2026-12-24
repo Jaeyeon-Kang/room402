@@ -71,7 +71,7 @@ const caps = (id, slow) => Object.entries(STAT).filter(([k, s]) => s[0] === id &
 /** AI 회사의 안전 필터에 막히거나 깨진 답은 빈 답으로 친다. 같은 순간에 영영 멈춰 있지 않게 하기 위해서다. */
 const blocked = e => { if (['refused', 'invalid_json'].includes(e?.code)) return null; throw e; };
 /** 흐름에 넣을 최근 사건, 적어도 n개. 시작 자리를 띄엄띄엄 옮겨서 앞부분이 여러 번 똑같이 나가게 한다. 같은 앞부분은 구글이 값을 깎아 준다. */
-function lately(S, id, n = 24) { const L = known(S, id), step = e => Math.floor(e.n / 12); let i = Math.max(0, L.length - n); while (i > 0 && step(L[i]) === step(L[i - 1])) i--; return L.slice(i); }
+function lately(S, id, n = 16) { const L = known(S, id), step = e => Math.floor(e.n / 12); let i = Math.max(0, L.length - n); while (i > 0 && step(L[i]) === step(L[i - 1])) i--; return L.slice(i); }
 /** 본인이 겪어 온 흐름. 보고 들은 일은 세상이 건넨 것으로, 제 생각과 행동은 제가 한 것으로 이어 붙인다. */
 function stream(S, id) {
   const turns = []; let world = [];
