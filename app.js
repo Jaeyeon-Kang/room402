@@ -21,7 +21,7 @@ function catchUp() {
   if (due.length) { const [t, ev, s] = due.at(-1); at = t; drawWorld(world(ev, s), data.f[data.f.indexOf(due.at(-1)) - 1]?.[2].st); if (due.length < 3) bubble(ev); }
   const heard = talk.length + (data?.f.at(-1)?.[1].n ?? 0); if (heard !== said) { said = heard; if (tab === 'talk' || tab === 'text') show(tab); }
   const quiet = at ? ago(now - at) : '', dots = '<p class="dots"><i></i><i></i><i></i></p>', live = at && now - at < 90e3 && !paused; $('badge').hidden = !live;
-  const html = lost && !data ? '<p>이야기를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.</p>' : !at ? `<div class="card wait">${dots}<p>402호의 첫날을 준비하고 있어요.<br>준비되면 저절로 시작돼요.</p></div>` : resting ? '<div class="card"><p>15분 동안 화면을 만지지 않아서 쉬고 있어요.</p><button class="go">계속 보기</button></div>' : live ? dots + (quiet ? `<p>마지막 장면 ${quiet}</p>` : '') : `<p>${paused ? '일시정지했어요. 둘의 시간도 멈춰 있어요.<br>위쪽의 ▶를 누르면 여기서부터 이어져요.' : `마지막 장면 ${quiet || '방금'}`}${paused ? '' : data?.rest > now ? (data.why === 'budget' ? '<br>오늘 쓰기로 한 금액을 다 썼어요. 밤 12시가 지나면 다시 이어져요.' : data.why === 'no_credit' ? '<br>충전한 금액을 다 썼어요. 충전하면 다시 이어져요.' : data.why === 'daily' ? '<br>오늘 쓸 수 있는 AI 횟수를 다 썼어요. 오후 5시쯤 다시 이어져요.' : '<br>AI가 잠깐 막혔어요. 10분쯤 뒤에 다시 이어져요.') : waking ? '<br>402호를 깨우고 있어요. 30초쯤 걸려요.' : '<br>서버가 깨어나기를 기다리고 있어요. 그사이 있었던 일이 이어서 나와요.'}</p>`;
+  const html = lost && !data ? '<p>이야기를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.</p>' : !at ? `<div class="card wait">${dots}<p>402호의 첫날을 준비하고 있어요.<br>준비되면 저절로 시작돼요.</p></div>` : live ? dots + (quiet ? `<p>마지막 장면 ${quiet}</p>` : '') : `<p>${paused ? '일시정지했어요. 둘의 시간도 멈춰 있어요.<br>위쪽의 ▶를 누르면 여기서부터 이어져요.' : `마지막 장면 ${quiet || '방금'}`}${paused ? '' : data?.rest > now ? (data.why === 'budget' ? '<br>오늘 쓰기로 한 금액을 다 썼어요. 밤 12시가 지나면 다시 이어져요.' : data.why === 'no_credit' ? '<br>충전한 금액을 다 썼어요. 충전하면 다시 이어져요.' : data.why === 'daily' ? '<br>오늘 쓸 수 있는 AI 횟수를 다 썼어요. 오후 5시쯤 다시 이어져요.' : '<br>AI가 잠깐 막혔어요. 10분쯤 뒤에 다시 이어져요.') : waking ? '<br>402호를 깨우고 있어요. 30초쯤 걸려요.' : '<br>서버가 깨어나기를 기다리고 있어요. 그사이 있었던 일이 이어서 나와요.'}</p>`;
   if ($('cta').dataset.v !== html) { $('cta').dataset.v = html; $('cta').innerHTML = html; }
 }
 /** 말과 행동, 속마음을 처음부터 모두. 저장된 기록에, 그 뒤로 방금 올라온 장면을 잇는다. 오래 켜 두어 그 사이가 비면 기록을 다시 읽는다. */
@@ -56,11 +56,8 @@ async function refresh() {
   catchUp(); if (tab === 'more' || tab === 'diary') show(tab);
 }
 
-/** 보고 있는 동안 서버를 깨워 둔다. */
-let called = 0, waking = false, paused = false, asking = false, resting = false, touched = Date.now();
-/** 15분 동안 화면을 만지지 않으면 깨우기를 쉰다. 만지면 바로 이어진다 */
-function touch() { touched = Date.now(); if (resting) { resting = false; waking = true; called = 0; catchUp(); wake(); } }
-for (const k of ['pointerdown', 'pointermove', 'wheel', 'touchmove', 'keydown']) addEventListener(k, touch, { passive: true });
+/** 보고 있는 동안 서버를 깨워 둔다. 탭이 뒤에 가 있으면 10분마다 깨워서 그사이 시간을 살게 한다. */
+let called = 0, waking = false, paused = false, asking = false;
 function setPaused(v) { paused = v; $('pause').hidden = false; document.body.classList.toggle('paused', v); $('pause').setAttribute('aria-label', v ? '이어서 진행' : '일시정지'); $('pause').lastElementChild.textContent = v ? '이어서 진행' : '일시정지'; catchUp(); }
 /** 서버를 통째로 멈추거나 다시 돌린다 */
 $('pause').onclick = async () => {
@@ -70,11 +67,10 @@ $('pause').onclick = async () => {
   waking = !on; called = Date.now(); setPaused(on);
 };
 async function wake() {
-  if (!direct || !data || document.hidden || asking || Date.now() - called < 20e3) return;
-  if (Date.now() - touched > 15 * 60e3) { resting = !paused; return catchUp(); }
+  const away = document.hidden; if (!direct || !data || asking || Date.now() - called < (away ? 10 * 60e3 : 20e3)) return;
   called = Date.now(); const p = await fetch('api/pause', { cache: 'no-store' }).then(r => r.json()).catch(() => null); if (asking) return; if (typeof p?.paused === 'boolean') setPaused(p.paused);
   if (paused || Date.now() < (data.rest ?? 0)) return;
-  const r = await fetch('api/wake', { method: 'POST' }).then(r => r.json()).catch(() => null);
+  const r = await fetch(`api/wake${away ? '?away=1' : ''}`, { method: 'POST' }).then(r => r.json()).catch(() => null);
   waking = ['waking', 'awake'].includes(r?.state); catchUp();
 }
 
@@ -89,7 +85,7 @@ $('oldlog').onclick = () => show('text', 'older'); $('savelog').onclick = save; 
 setTab('now'); whenTab(t => show(t, 'open')); drawWorld(World.fresh(() => 0).S); catchUp();
 refresh().then(() => { wake(); toEnd($('now')); if (tab !== 'now') show(tab, 'open'); });
 setInterval(catchUp, 1000); setInterval(() => { if (!document.hidden && (direct || Date.now() - polled > 60e3)) refresh(); wake(); }, 8e3);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { touch(); catchUp(); refresh().then(wake); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { catchUp(); refresh().then(wake); } });
 
 // 새 버전이 올라오면 저절로 새로고침한다
 const page = () => fetch('./', { cache: 'no-store' }).then(r => (r.ok ? r.text() : null)).catch(() => null);
