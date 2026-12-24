@@ -3,10 +3,10 @@ const BASE = 'https://generativelanguage.googleapis.com/v1beta/';
 const nap = ms => new Promise(r => setTimeout(r, ms));
 const ver = m => +(m.match(/gemini-([\d.]+)/)?.[1] ?? 0), lite = m => m.includes('-lite');
 
-async function call(key, path, body) {
-  let r; const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 45e3);
+async function call(key, path, body, patience = 45e3) {
+  let r; const stop = new AbortController(), timer = setTimeout(() => stop.abort(), patience);
   try { r = await fetch(BASE + path, { signal: stop.signal, method: body ? 'POST' : 'GET', headers: { 'x-goog-api-key': key, ...(body && { 'content-type': 'application/json' }) }, body: body && JSON.stringify(body) }); }
-  catch { throw stop.signal.aborted ? { code: 'overloaded', msg: '45초 동안 답이 없음' } : { code: 'network' }; }
+  catch { throw stop.signal.aborted ? { code: 'overloaded', slow: true, msg: `${patience / 1e3}초 동안 답이 없음` } : { code: 'network' }; }
   finally { clearTimeout(timer); }
   const j = await r.json().catch(() => ({}));
   if (r.ok) return j;
@@ -23,8 +23,9 @@ export async function models(key) {
     .filter(m => /^gemini-[\d.]+-flash(-lite)?$|^gemini-flash(-lite)?-latest$/.test(m)).sort((a, b) => lite(a) - lite(b) || ver(b) - ver(a));
 }
 function parse(text) {
+  text = text.replace(/([:,[]\s*)\+(?=\d)/g, '$1'); // +2처럼 쓴 숫자
   for (const t of [text, text.replace(/^[^]*?```(?:json)?\s*|\s*```[^]*$/g, ''), text.slice(text.search(/[[{]/), Math.max(text.lastIndexOf('}'), text.lastIndexOf(']')) + 1)]) try { return JSON.parse(t); } catch {}
-  throw { code: 'invalid_json' };
+  throw { code: 'invalid_json', msg: `${text.slice(0, 60)} … ${text.slice(-140)}` };
 }
 /** 하루 한도는 태평양 시간 자정에 다시 찬다. */
 export function resetAt(now = new Date()) {
@@ -46,17 +47,18 @@ export async function ask({ key, list, safety }, prompt, { onWait, onLog, alive 
     if (!alive()) throw { code: 'cancelled' };
     const from = Date.now(), log = e => onLog?.({ t: from, model, ms: Date.now() - from, ...(e ? { code: e.code, status: e.status, msg: e.msg } : { ok: 1 }) });
     try {
-      const j = await call(key, `models/${model}:generateContent`, { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json' }, ...(safety && { safetySettings: safety }) });
+      const j = await call(key, `models/${model}:generateContent`, { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json', ...(!lite(model) && ver(model) >= 3 && { thinkingConfig: { thinkingLevel: 'low' } }) }, ...(safety && { safetySettings: safety }) }, lite(model) ? 45e3 : 30e3); // 큰 모델은 오래 생각하면 대화가 끊긴다
       const text = (j.candidates?.[0]?.content?.parts ?? []).filter(p => !p.thought).map(p => p.text ?? '').join('');
       if (!text) throw { code: 'refused', msg: j.promptFeedback?.blockReason ?? j.candidates?.[0]?.finishReason };
       const value = parse(text); busy[model] = 0; log(); return value;
     } catch (x) {
       const e = last = x?.code ? x : { code: 'upstream_error', msg: String(x) }; log(e);
       if (e.code === 'bad_key') throw e;
-      if (e.code === 'overloaded') { busy[model] = (busy[model] ?? 0) + 1; rest[model] = Date.now() + Math.min(60e3, 4e3 * 2 ** busy[model]); }
+      if (e.code === 'overloaded') { busy[model] = (busy[model] ?? 0) + 1; rest[model] = Date.now() + (e.slow ? 5 * 60e3 : Math.min(60e3, 4e3 * 2 ** busy[model])); }
       else if (e.code === 'minute') rest[model] = Date.now() + e.rest;
       else if (e.code === 'daily') rest[model] = resetAt();
       else if (e.code === 'no_free' || e.code === 'no_model') rest[model] = Date.now() + 864e5;
+      else if (e.status === 400) rest[model] = Date.now() + 36e5; // 이 모델이 받지 않는 요청
       else if (e.code === 'network') { if (++broken > 3) throw e; await nap(3000); }
       else { if (++broken > 2) throw e; rest[model] = Date.now() + 2000; } // 빈 답이나 깨진 답은 다른 모델에게 다시 부탁한다
     }
