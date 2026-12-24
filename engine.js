@@ -67,11 +67,11 @@ const wet = S => /비|폭우/.test(S.weather), clockIn = (S, a, b) => hour(S) >=
 // 집에 생기는 일: 장소, 문장, 다시 생기기까지의 날수, 생길 수 있는 때
 export const ENV = {
   downpour: ['living', '폭우가 쏟아진다. 가까운 곳에서 천둥이 친다.', 8], rain: ['living', '비가 내리기 시작했다.', 1, S => !wet(S)],
-  package: ['entrance', '문 앞에 택배 상자가 놓여 있다.', 5], bill: ['entrance', '우편함에 가스요금 고지서가 들어 있다.', 14],
-  water: ['entrance', '단수 공지가 붙어 있다. %요일 오전 10시부터 두 시간.', 14], blackout: ['living', '순간 정전으로 조명과 가전이 꺼졌다. 전기는 곧 돌아왔다.', 14],
+  package: ['entrance', '문 앞에 택배 상자가 놓여 있다.', 5, S => clockIn(S, 8, 21)], bill: ['entrance', '우편함에 가스요금 고지서가 들어 있다.', 14, S => clockIn(S, 8, 21)],
+  water: ['entrance', '단수 공지가 붙어 있다. %요일 오전 10시부터 두 시간.', 14, S => clockIn(S, 8, 21)], blackout: ['living', '순간 정전으로 조명과 가전이 꺼졌다. 전기는 곧 돌아왔다.', 14],
   breeze: ['living', '창문 너머로 바람이 선선하게 들어온다. 집 안 공기가 오랜만에 쾌적하다.', 7, S => !wet(S)], smell: ['living', '어디선가 저녁 짓는 냄새가 잠깐 스쳐 지나간다.', 10, S => clockIn(S, 17, 21)],
   sunset: ['living', '거실 창으로 붉은 노을빛이 길게 들어와 있다.', 12, S => !wet(S) && clockIn(S, 17, 19)], cat: ['living', '베란다 난간 쪽에 길고양이 한 마리가 잠깐 앉았다가 내려갔다.', 14, S => !wet(S)],
-  mentor: ['entrance', '옛 스승님 댁에서 보낸 작은 상자가 문 앞에 놓여 있다. 과일과 반찬이 들어 있다.', 21],
+  mentor: ['entrance', '옛 스승님 댁에서 보낸 작은 상자가 문 앞에 놓여 있다. 과일과 반찬이 들어 있다.', 21, S => clockIn(S, 8, 21)],
 };
 // 집안일: 이름, 장소, 끝냈을 때 쓰는 문장
 const CHORE = {
@@ -83,7 +83,8 @@ const CHORE = {
 // 혼자 하는 소소한 일
 const IDLE = { phone: ['폰을 본다', '폰을 봤다.'], music: ['이어폰을 끼고 음악을 듣는다', '이어폰을 끼고 음악을 들었다.'], stretch: ['스트레칭을 한다', '스트레칭을 했다.'], window: ['창밖을 본다', '창밖을 봤다.'], water: ['물 한 잔 마신다', '물을 한 잔 마셨다.'] };
 const DRINK = /맥주|우유|주스/;
-const SOUND = { go: '발소리가 났다.', dishes: '그릇 부딪는 소리가 났다.', laundry: '세탁기 돌리는 소리가 났다.', trash: '분리수거함 뒤적이는 소리가 났다.', eat: '냉장고 여닫는 소리가 났다.', leave: '냉장고 여닫는 소리가 났다.', tv: 'TV 리모컨 누르는 소리가 났다.', shower: '물소리가 났다.', lock: '문 잠그는 소리가 났다.', unlock: '문 여는 소리가 났다.', package: '상자 뜯는 소리가 났다.' };
+const SOUND = { go: '발소리가 났다.', dishes: '그릇 부딪는 소리가 났다.', laundry: '세탁기 돌리는 소리가 났다.', trash: '분리수거함 뒤적이는 소리가 났다.', eat: '냉장고 여닫는 소리가 났다.', leave: '냉장고 여닫는 소리가 났다.', tv: 'TV 리모컨 누르는 소리가 났다.', shower: '물소리가 났다.', lock: '문 잠그는 소리가 났다.', unlock: '문 여는 소리가 났다.', package: '상자 뜯는 소리가 났다.', out: '현관문 여닫는 소리가 났다.', groceries: '현관문 여닫는 소리가 났다.', commute: '현관문 여닫는 소리가 났다.' };
+const open = r => ['living', 'kitchen', 'entrance'].includes(r); // 서로 트여 있는 곳
 const eul = w => w + ((w.charCodeAt(w.length - 1) - 0xAC00) % 28 ? '을' : '를');
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -143,7 +144,7 @@ export class World {
     for (const id of ['zen', 'kai']) {
       const a = S.ag[id];
       if (a.out) list.push([a.out.back, () => this.comeHome(id)]);
-      else if (a.outings.length) list.push([a.outings[0].leave, () => { const seen = this.awakeHome(); this.leave(id, a.outings.shift()); this.emit(id, 'entrance', 'leave', a.out.work ? '회사로 나갔다.' : '밖으로 나갔다.', seen); }]);
+      else if (a.outings.length) list.push([a.outings[0].leave, () => { const { seen, sound } = this.atDoor(id); this.leave(id, a.outings.shift()); this.emit(id, 'entrance', 'leave', a.out.work ? '회사로 나갔다.' : '밖으로 나갔다.', seen, { sound }); }]);
     }
     return list.reduce((m, x) => (x[0] < m[0] ? x : m));
   }
@@ -193,11 +194,16 @@ export class World {
       this.dropChore('groceries'); for (const f of ['반찬', '계란', '우유', '맥주', this.R() < .12 ? this.pick(['복숭아', '복숭아 통조림', '복숭아 주스']) : '어묵']) if (!S.fridge.includes(f)) S.fridge.push(f);
       text += ' 장바구니를 들고 있다.';
     } else if (!o.work && this.R() < .08) { S.fridge.push('복숭아 주스'); text += ' 편의점에서 산 복숭아 주스를 들고 있다.'; }
-    this.place(id, 'entrance'); this.emit(id, 'entrance', 'return', text, this.awakeHome(), { memo: o.memo });
+    this.place(id, 'entrance'); const { seen, sound } = this.atDoor(id); this.emit(id, 'entrance', 'return', text, seen, { memo: o.memo, sound });
     const h = hour(S); if (h === 4) return this.fallAsleep(id);
     a.wake = S.t + this.int(30, 120) * 1e3;
     this.stirUp('zen', 'kai');
     const b = S.ag[other(id)]; if (!b.out && !b.asleep) b.wake = Math.min(b.wake, S.t + this.min(1, 5));
+  }
+  /** 현관으로 드나드는 것은 트여 있는 곳에 있는 사람에게만 보인다. 방에 있으면 문소리만 들린다 */
+  atDoor(id) {
+    const o = other(id), up = this.awakeHome().includes(o);
+    return up && open(this.S.ag[o].loc) ? { seen: [id, o] } : { seen: [id], sound: up ? { by: [o], text: SOUND.out } : undefined };
   }
   /** 현관을 지나면 붙어 있는 공지를 본다 */
   passDoor(...ids) { for (const x of this.S.notices) x.known = [...new Set([...x.known, ...ids])]; }
@@ -228,7 +234,7 @@ export class World {
   // ── 한 턴: 할 수 있는 일을 알려 주고, 고른 것을 물리적으로 확정한다 ──
   /** 서로의 말이 들리는가. 거실, 주방, 현관은 트여 있고, 문을 두드린 뒤에는 문 너머로도 들린다. */
   hears() {
-    const { zen, kai } = this.S.ag, D = this.S.door, open = r => ['living', 'kitchen', 'entrance'].includes(r);
+    const { zen, kai } = this.S.ag, D = this.S.door;
     if (zen.asleep || kai.asleep || zen.out || kai.out) return false;
     return zen.loc === kai.loc || (open(zen.loc) && open(kai.loc)) || (!!D && D.zen === zen.loc && D.kai === kai.loc);
   }
@@ -239,16 +245,16 @@ export class World {
     const near = this.hears(), room = r => (r === id ? '내 방' : ROOM[r][0]), add = (c, t, r) => L.push([c, t + (r && r !== a.loc ? ` (${room(r)}에 가서)` : '')]);
     if (near) add('say', '말한다'); else if (b.asleep && b.loc === a.loc) add('say', `자고 있는 ${NAME[o]}에게 말한다`);
     add('quiet', near ? '말하지 않고 그대로 있는다' : '그대로 있는다');
+    add('do', '여기 없는 행동을 직접 정한다');
     for (const c of S.chores) if (c !== 'groceries' && !(c === 'laundry' && S.washer)) add(c, CHORE[c][0], CHORE[c][1]);
     for (const t of a.tasks) if (t.left) add('work', `${t.title} 하기`, id);
     for (const [c, [t]] of Object.entries(IDLE)) add(c, t, c === 'water' ? 'kitchen' : null);
     if (h < 1 || h >= 5) for (const f of new Set(S.fridge)) if (DRINK.test(f) || !this.full(id)) add('eat:' + f, `냉장고의 ${f} 먹기`.replace(/(맥주|우유|주스) 먹기/, '$1 마시기'), 'kitchen');
     for (const x of S.table) if ((h < 1 || h >= 5) && (DRINK.test(x.what) || !this.full(id)) && !L.some(l => l[0] === 'eat:식탁 ' + x.what)) add('eat:식탁 ' + x.what, `${this.handed(id, x) ? '건네받은' : '식탁에 놓인'} ${x.what} ${DRINK.test(x.what) ? '마시기' : '먹기'}`, this.handed(id, x) ? null : 'kitchen');
     if (a.loc === 'kitchen' && a.left !== S.day) for (const f of new Set(S.fridge)) add('leave:' + f, `식탁에 ${f} 하나 더 꺼내 두기`);
-    if (near && (a.loc === b.loc || !S.door)) for (const f of new Set(S.fridge)) add('offer:' + f, `${f} 하나 건네기`);
+    if (near && [a.loc, b.loc].every(r => r === 'living' || r === 'kitchen')) for (const f of new Set(S.fridge)) add('offer:' + f, `${f} 하나 건네기`);
     if (near && a.loc === 'living' && b.loc === 'living') add('sit', '거실 소파에 말없이 같이 앉아 있기');
     for (const x of S.traces) if (x.room === a.loc) add('tidy:' + x.n, `남아 있는 것 치우기: ${x.text}`);
-    add('do', '여기 없는 행동을 직접 정한다');
     add('tv', S.tv ? 'TV 끄기' : 'TV 켜기', 'living');
     if (!a.washed) add('shower', '샤워', 'bath');
     for (const r of Object.keys(ROOM)) if (r !== a.loc && r !== 'out') add('go:' + r, `${r === id ? '내 방으로' : ROOM[r][1]} 간다`);
@@ -290,10 +296,10 @@ export class World {
     let text = null, type = act === 'say' ? 'speak' : 'interact', noticed = false, moved = false;
     if (act === 'sleep' || act === 'sofa') { this.fallAsleep(id, act === 'sofa'); type = 'sleep'; text = act === 'sofa' ? '소파에서 잠들었다.' : `${me.loc === id ? '자기 방' : ROOM[me.loc][0]}에서 잠들었다.`; }
     else if (act === 'out' || act === 'groceries') {
-      const [memo, fx] = this.pick(LEISURE[id]); type = 'move'; noticed = !ot.out && !ot.asleep; text = act === 'groceries' ? '장을 보러 나갔다.' : '밖으로 나갔다.';
+      const [memo, fx] = this.pick(LEISURE[id]); type = 'move'; noticed = !ot.out && !ot.asleep && open(ot.loc); text = act === 'groceries' ? '장을 보러 나갔다.' : '밖으로 나갔다.';
       this.leave(id, { leave: S.t, back: S.t + wait(10, 180), work: false, shop: act === 'groceries', memo, fx });
     } else if (act === 'commute') {
-      type = 'leave'; noticed = !ot.out && !ot.asleep; text = '회사로 나갔다.'; this.leave(id, me.outings.shift());
+      type = 'leave'; noticed = !ot.out && !ot.asleep && open(ot.loc); text = '회사로 나갔다.'; this.leave(id, me.outings.shift());
     } else if (act === 'knock') {
       moved = me.loc !== 'living'; if (moved) this.place(id, 'living');
       type = 'knock'; noticed = !ot.asleep && !ot.out && ot.loc === o; text = `${moved ? '거실로 나가 ' : ''}${ROOM[o][0]} 문을 두드렸다.`;
@@ -317,7 +323,7 @@ export class World {
     const ev = this.record(id, turn, { type, line: turn.line ?? null, text, seen: heard || noticed || sees ? ['zen', 'kai'] : [id], act: turn.act, heard });
     if (heard) this.spoken(turn.line, drained);
     // 자는 사람에게 닿을 만한 말, 동작, 노크였으면 깰지 말지 그 사람에게 묻는다
-    const beside = [from, me.loc].includes(ot.loc), open = r => ['living', 'kitchen', 'entrance'].includes(r);
+    const beside = [from, me.loc].includes(ot.loc);
     if (ot.asleep && !me.asleep && ((beside && (turn.line || turn.gesture)) || (turn.line && open(ot.loc) && open(me.loc)) || (act === 'knock' && ot.loc === o) || (type === 'blocked' && arg === ot.loc))) { ot.stir = { n: ev.n, wake: ot.stir?.wake ?? ot.wake }; ot.wake = S.t + this.int(5, 20) * 1e3; }
     if ((moved && act !== 'knock') || me.out || me.asleep) S.door = null;
     if (act === 'lock' || type === 'blocked' || (before && !this.hears() && (heard || S.log.some(e => e.heard && S.t - e.t < 10 * MIN)))) this.stirUp('zen', 'kai'); // 문이 잠겼거나, 말이 오가다 갈라섰다
@@ -335,10 +341,10 @@ export class World {
     }
     S.streak = 0; me.wake = S.t + (near && turn.line ? wait(2, 40) : alone());
   }
-  /** 말이 상대에게 닿은 뒤: 단수 얘기를 했으면 둘 다 알게 되고, 참을성이 바닥난 채 쏟아냈으면 조금 추슬러진다 */
+  /** 말이 상대에게 닿은 뒤: 단수 얘기를 했으면 둘 다 알게 되고, 참을성이 바닥난 채 쏟아냈으면 조금 추슬러진다. 짧은 대꾸는 쏟아낸 것으로 치지 않는다 */
   spoken(line, drained) {
     if (/단수/.test(line)) this.passDoor('zen', 'kai');
-    if (drained) this.S.ag.zen.stats.restraint = this.int(45, 55);
+    if (drained && line.length >= 15) this.S.ag.zen.stats.restraint = this.int(45, 55);
   }
   /** 적어 둘 때의 오늘, 내일을 요일로 바꾼다. 하루를 돌아보며 적은 글은 이미 다음 날로 넘어간 뒤라 from이 -1이다 */
   dated(text, from = 0) {
@@ -476,7 +482,7 @@ export function facts(S, day, viewer) {
   const L = S.log.filter(e => e.day === day && (!viewer || e.seen.includes(viewer))), out = [], said = L.filter(e => e.heard).length, texts = L.filter(e => e.type === 'message' && e.line).length;
   for (const id of ['zen', 'kai']) { const c = [...new Set(S.log.filter(e => e.day === day && e.who === id && CHORE[e.act] && e.type !== 'blocked').map(e => CHORE[e.act][0]))]; if (c.length) out.push(`${NAME[id]}가 한 집안일: ${c.join(', ')}.`); }
   out.push(said ? `둘이 주고받은 말은 ${said}마디.` : '둘이 나눈 말은 없었다.'); if (texts) out.push(`문자 ${texts}통.`);
-  for (const id of ['zen', 'kai']) { const b = L.findLast(e => e.who === id && e.type === 'return'); if (b) out.push(`${NAME[id]}는 ${hhmm(b.t)}에 들어왔다.`); }
+  for (const id of ['zen', 'kai']) { const b = S.log.findLast(e => e.day === day && e.who === id && e.type === 'return' && (!viewer || e.seen.includes(viewer) || e.sound?.by.includes(viewer))); if (b) out.push(`${NAME[id]}는 ${hhmm(b.t)}에 들어왔다.`); }
   for (const e of L.filter(e => /^(leave|offer|sit|do|tidy|eat:식탁)/.test(e.act) && e.type !== 'blocked').slice(-8)) out.push(`${NAME[e.who]}: ${e.text}`);
   const shut = L.find(e => e.type === 'blocked' && /잠겨/.test(e.text)); if (shut) out.push(`${NAME[shut.who]}가 잠긴 문 앞에서 돌아섰다.`);
   for (const e of L.filter(e => e.type === 'env').slice(0, 3)) out.push(e.text);

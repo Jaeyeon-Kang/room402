@@ -39,6 +39,7 @@ const RULES = `쓰는 법
 - 말은 실제로 입 밖에 낼 만큼만 짧게 한다.
 - 상담사처럼 감정을 정리해 주는 말투, 자기반성이나 사과를 강요하는 말, 연설, 시적인 비유, 고백체, 만화처럼 과장된 신체 훼손 협박은 쓰지 않는다. 심장, 숨, 맥박, 체온은 묘사하지 않는다.
 - gesture는 네 동작 한 문장이다. 상대에게 다가가거나 닿으려는 네 시도는 써도 된다. 상대가 어떻게 반응했는지는 쓰지 않는다. 그건 상대가 정한다.
+- 방문은 안에서만 잠글 수 있다. 방을 나오면서 잠그고 가지 않는다.
 - 이 집에 드나드는 사람은 둘뿐이다. 집 밖 사람은 [방금까지 밖에서 있었던 일] 안에서만 스치듯 언급할 수 있다.`;
 const TONE = {
   zen: '- 카이가쿠는 언제나 "형"이다. 화가 나도 이름이나 "야"로 부르지 않고, 욕설을 하지 않는다. 속상하면 서툰 투정, 말끝 흐리기, 눈치 보기로 나온다.\n- 말투는 언제나 반말이다. 말이든 문자든 "-해요", "-요", "-습니다" 같은 존댓말은 겁먹었을 때도 쓰지 않는다.',
@@ -51,7 +52,7 @@ const when = (S, t) => { const n = Math.floor((S.t - 5 * HOUR) / DAY) - Math.flo
 const known = (S, id) => S.log.filter(e => e.seen.includes(id) || e.sound?.by.includes(id));
 export function perceived(S, id, n = 18) {
   return known(S, id).slice(-n).map(e => {
-    if (!e.seen.includes(id)) return `${when(S, e.t)} [${place(S, id, e.loc)} 쪽] ${e.sound.text}`;
+    if (!e.seen.includes(id)) return `${when(S, e.t)} [${e.loc === 'out' ? '현관' : place(S, id, e.loc)} 쪽] ${e.sound.text}`;
     const who = e.who === id ? '나' : e.who === 'sys' ? '' : NAME[e.who], out = [e.line && `"${e.line}"`, e.gesture && `(${e.gesture})`, e.text].filter(Boolean).join(' ');
     return `${when(S, e.t)} ${e.type === 'message' ? '[문자]' : `[${place(S, id, e.loc)}]`} ${who}${who ? ': ' : ''}${out || '가만히 있었다.'}${e.who === id && e.thought ? ` / 속으로: ${e.thought}` : ''}`;
   });
@@ -66,7 +67,7 @@ function remembered(S, id, now, since) {
 }
 const block = (title, lines) => (lines.length ? `[${title}]\n${lines.join('\n')}` : null);
 /** 이 사람이 지금 알 수 있는 것만 모은다. 상대의 속마음, 상태 수치, 메모, 일기, 바깥일은 들어오지 않는다. */
-const caps = (id, slow) => Object.entries(STAT).filter(([k, s]) => s[0] === id && SLOW.includes(k) === slow).map(([k, s]) => `"${k}"(${SCALE[k]}) -${s[3]}~${s[3]}`).join(', ');
+const caps = (id, slow, skip) => Object.entries(STAT).filter(([k, s]) => s[0] === id && SLOW.includes(k) === slow && k !== skip).map(([k, s]) => `"${k}"(${SCALE[k]}) -${s[3]}~${s[3]}`).join(', ');
 /** AI 회사의 안전 필터에 막히거나 깨진 답은 빈 답으로 친다. 같은 순간에 영영 멈춰 있지 않게 하기 위해서다. */
 const blocked = e => { if (['refused', 'invalid_json'].includes(e?.code)) return null; throw e; };
 /** 본인이 겪어 온 흐름. 보고 들은 일은 세상이 건넨 것으로, 제 생각과 행동은 제가 한 것으로 이어 붙인다. */
@@ -109,7 +110,7 @@ export function promptTurn(W, id) {
     block('오늘 앞서 둘이 나눈 말', earlier),
     `${RULES}\n${TONE[id]}`,
     `[답하는 법] 매 순간 JSON 객체 하나로만 답한다.
-{"thought": 지금 속으로 하는 생각 1~2문장, "act": 그 순간 할 수 있는 일의 코드 중 하나. 실제로 일어나는 일은 이것뿐이다. 자리를 옮기려면 가는 코드를 고른다, "dialogue": 소리 내어 하는 말이나 보내는 문자. 없으면 null (다른 일을 하면서 말할 수도 있다), "gesture": 네 동작 한 문장 또는 null, "minutes": 이 일을 하고 나서 다음 일을 정할 때까지 지날 시간. 30~60분 사이 숫자. 그 사이에 누가 오거나 말을 걸거나 문자가 오면 바로 알아차린다. 말을 주고받는 동안은 몇십 초씩 흐르므로 무시된다, "mood": {} (이번 순간에 실제로 변한 항목만 적는다. 대부분은 변화가 없으니 빈 객체로 둔다. 적을 수 있는 것: ${caps(id, false)}. 상대가 챙겨 줬거나 걱정보다 괜찮게 지나갔으면 반대 방향으로도 움직인다. 범위의 끝 값은 며칠 뒤에도 기억날 일이 있었을 때만 쓴다${id === 'zen' ? '. 상처받거나 꾹 참고 넘기면 -3~-6, 혼자 불안을 삼키면 -1~-2, 혼자 편히 쉬면 +2~+5' : ''}), "do": act가 do일 때만 적고 아니면 null. {"what": 지금 있는 자리에서 집에 있는 것으로 한 일 한 문장(~했다), "leaves": 다른 사람이 와도 보이게 그 자리에 남는 것. 없으면 null}. 집을 나가는 일, 음식을 꺼내거나 먹는 일, 상대의 몸에 하는 일은 여기 쓰지 않는다, "remember": 며칠 뒤에도 알아야 할 새로운 사실 한 문장. ${o}와의 일, 약속, 눈에 밟힌 말이나 행동이 있으면 적고, 평범한 일상이면 null. 단수, 고지서, 택배 같은 집안 공지는 적지 않는다. 오늘, 내일 대신 요일로 쓴다}`,
+{"thought": 지금 속으로 하는 생각 1~2문장, "act": 그 순간 할 수 있는 일의 코드 중 하나. 실제로 일어나는 일은 이것뿐이다. 자리를 옮기려면 가는 코드를 고른다, "dialogue": 소리 내어 하는 말이나 보내는 문자. 없으면 null (다른 일을 하면서 말할 수도 있다), "gesture": 네 동작 한 문장 또는 null, "minutes": 이 일을 하고 나서 다음 일을 정할 때까지 지날 시간. 30~60분 사이 숫자. 그 사이에 누가 오거나 말을 걸거나 문자가 오면 바로 알아차린다. 말을 주고받는 동안은 몇십 초씩 흐르므로 무시된다, "mood": {} (이번 순간에 실제로 변한 항목만 적는다. 대부분은 변화가 없으니 빈 객체로 둔다. 적을 수 있는 것: ${caps(id, false, W.touched(id) ? null : 'fear')}. 상대가 챙겨 줬거나 걱정보다 괜찮게 지나갔으면 반대 방향으로도 움직인다. 범위의 끝 값은 며칠 뒤에도 기억날 일이 있었을 때만 쓴다${id === 'zen' ? '. 상처받거나 꾹 참고 넘기면 -3~-6, 혼자 불안을 삼키면 -1~-2, 혼자 편히 쉬면 +2~+5' : ''}), "do": act가 do일 때만 적고 아니면 null. {"what": 지금 있는 자리에서 집에 있는 것으로 한 일 한 문장(~했다), "leaves": 다른 사람이 와도 보이게 그 자리에 남는 것. 없으면 null}. 집을 나가는 일, 음식을 꺼내거나 먹는 일, 상대의 몸에 하는 일은 여기 쓰지 않는다, "remember": 며칠 뒤에도 알아야 할 새로운 사실 한 문장. ${o}와의 일, 약속, 눈에 밟힌 말이나 행동이 있으면 적고, 평범한 일상이면 null. 단수, 고지서, 택배 같은 집안 공지는 적지 않는다. 오늘, 내일 대신 요일로 쓴다}`,
   ].filter(Boolean).join('\n\n');
   const { turns, world } = stream(S, id);
   turns.push({ role: 'user', text: [
