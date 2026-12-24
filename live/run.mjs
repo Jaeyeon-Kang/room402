@@ -23,10 +23,10 @@ const write = (f, v) => fs.writeFileSync(`${DIR}/${f}.json`, JSON.stringify(v));
 const pick = ({ n, day, t, who, loc, type, text, line, gesture, thought, memo, past, hint }) => ({ n, day, t, who, loc, type, text, line, gesture, thought, memo, past, hint: who === 'kai' ? hint : undefined });
 const snap = S => ({
   zen: [S.ag.zen.loc, +S.ag.zen.asleep, +!!S.ag.zen.out?.work], kai: [S.ag.kai.loc, +S.ag.kai.asleep, +!!S.ag.kai.out?.work],
-  light: Object.keys(S.rooms).filter(r => S.rooms[r].light), lock: Object.keys(S.rooms).filter(r => S.rooms[r].locked), tv: +S.tv, wash: +!!S.washer, w: S.weather, st: { ...S.ag.zen.stats, ...S.ag.kai.stats },
+  light: Object.keys(S.rooms).filter(r => S.rooms[r].light), lock: Object.keys(S.rooms).filter(r => S.rooms[r].locked), tv: +S.tv, wash: +!!S.washer, w: S.weather, trip: S.trip?.where, st: { ...S.ag.zen.stats, ...S.ag.kai.stats },
 });
 /** 이야기 속 시간이 실제로 얼마나 걸리는가. 같이 있을 때 오가는 말은 실제와 같은 속도, 조용한 시간은 절반, 둘 다 없거나 자면 건너뛴다. */
-const mode = W => (!W.awakeHome().length ? 'empty' : W.hears() ? 'near' : 'alone');
+const mode = W => (W.hears() ? 'near' : !W.awakeHome().length ? 'empty' : 'alone');
 function pace(gap, how) {
   if (WATCH) return Math.min(gap, { near: 8e3, alone: 8e3, empty: 1e3 }[how]); // 보고 있을 때: 한 장면에 8초, 둘 다 자거나 나가 있으면(AI를 부르지 않는다) 바로 건너뛴다
   if (how === 'empty') return Math.min(gap / 2, 4 * MIN);

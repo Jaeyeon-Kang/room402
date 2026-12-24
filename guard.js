@@ -41,10 +41,10 @@ export function inspect(raw, { id, codes, mine = [], past = '' }) {
   if (!codes.includes(t.act)) return { why: `act "${t.act}"는 지금 할 수 있는 일의 코드가 아니다` };
   if (!t.thought) return { why: 'thought가 비어 있다' };
   if (['say', 'text'].includes(t.act) && !t.line) return { why: '말하거나 문자를 보내려면 dialogue가 있어야 한다. 말하지 않으려면 quiet를 고른다' };
-  if (t.act === 'do') {
+  if (['do', 'together', 'move'].includes(t.act)) {
     const f = typeof raw.do === 'string' ? { what: raw.do } : raw.do ?? {};
     t.free = { what: text(f.what, 100), leaves: text(f.leaves, 60)?.replace(/[.\s]*$/, '') || null };
-    if (!t.free.what) return { why: 'do를 골랐으면 do의 what에 무엇을 했는지 써야 한다' };
+    if (!t.free.what) return { why: `${t.act}를 골랐으면 do의 what에 ${t.act === 'do' ? '무엇을 했는지' : '갈 곳을'} 써야 한다` };
   }
 
   // 2. 형식·갓모딩

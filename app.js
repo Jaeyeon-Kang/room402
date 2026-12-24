@@ -11,7 +11,7 @@ let data = null, talk = [], at = 0, said = 0, lost = false;
 
 const world = (ev, s) => ({
   day: ev.day, t: ev.t, weather: s.w, tv: s.tv, washer: s.wash, rooms: Object.fromEntries(Object.keys(ROOM).filter(r => r !== 'out').map(r => [r, { light: s.light.includes(r), locked: s.lock.includes(r) }])),
-  ag: Object.fromEntries(['zen', 'kai'].map(id => [id, { loc: s[id][0], asleep: !!s[id][1], out: { work: !!s[id][2] }, stats: s.st }])),
+  ag: Object.fromEntries(['zen', 'kai'].map(id => [id, { loc: s[id][0], asleep: !!s[id][1], out: { work: !!s[id][2], at: s.trip }, stats: s.st }])),
 });
 const ago = ms => { const m = Math.floor(ms / 60e3); return m < 1 ? '' : m < 60 ? `${m}분 전` : `${Math.floor(m / 60)}시간 ${m % 60 ? `${m % 60}분 ` : ''}전`; };
 /** 지금까지 일어난 장면을 모두 보여 준다. 오래 비웠다 돌아와도 한 번에 따라잡는다. */
