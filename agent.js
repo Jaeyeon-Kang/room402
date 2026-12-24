@@ -20,6 +20,9 @@ const WHO = {
 const SCALE = { trust: '경계가 풀린 정도', fear: '방어심 / 위기감', fatigue: '피로',
   obsession: '놓칠까 봐 드는 불안 / 매달림', restraint: '애써 넘기는 힘 / 평정심', assurance: '곁에 있어도 된다는 안도감' };
 const MEANS = {
+  trust: '높을수록 젠이츠가 곁에 있는 게 익숙해져 대꾸가 조금 길어지고 챙겨 주는 걸 덜 밀어낸다. 그 익숙함을 깨달으면 거슬려서 갑자기 선을 긋기도 한다',
+  fear: '높을수록 별말 아닌 것도 얕보거나 캐묻는 걸로 듣고, 먼저 쏘아붙이거나 자리를 뜬다. 낮을수록 건조할 뿐 굳이 시비를 걸지 않는다',
+  fatigue: '높을수록 말이 짧아지고 대꾸조차 귀찮아하며 빨리 혼자 있으려 한다. 낮을수록 할 일을 챙기고 냉소에도 여유가 있다',
   obsession: '높을수록 현관이나 폰에 과하게 신경 쓰고, 별일 아닌데 계속 말을 걸거나 곁을 맴돌며 비겁하게 안심하려 든다',
   restraint: '높을수록 눈치 보며 투덜거리고 시답잖은 말로 무마한다. 낮을수록 괜찮은 척이 끊어져 서늘하고 직설적이 되거나 억울함·서운함이 툭 터진다',
   assurance: '낮을수록 언제 쫓겨날지 모른다는 위축감에 과하게 눈치를 본다. 높을수록 조금 더 편하게 투정 부리고 곁에 기대려 한다',
@@ -50,7 +53,7 @@ export function perceived(S, id, n = 18) {
 /** 기억 꺼내기: 최신성 + 중요도 + 지금 상황과의 관련성 */
 function remembered(S, id, now) {
   const score = (t, text, w = 0) => Math.pow(.85, (S.t - t) / DAY) + w + similar(text, now) * 3;
-  const days = S.mem.map(m => ({ m, s: score(m.t, m[id + 'Facts'].join(' '), (m.spike && id === 'kai' ? .4 : 0) + (/잠긴 문|없었다/.test(m[id + 'Facts'].join()) ? .2 : 0)) })).sort((a, b) => b.s - a.s).slice(0, 3).map(x => x.m).sort((a, b) => a.t - b.t);
+  const days = S.mem.map(m => ({ m, s: score(m.t, [...m[id + 'Facts'], m[id + 'Event'], m[id]].filter(Boolean).join(' '), (m.spike && id === 'kai' ? .4 : 0) + (/잠긴 문|없었다/.test(m[id + 'Facts'].join()) ? .2 : 0)) })).sort((a, b) => b.s - a.s).slice(0, 3).map(x => x.m).sort((a, b) => a.t - b.t);
   const notes = S.notes[id].map(x => ({ x, s: score(x.t, x.text, .3) })).sort((a, b) => b.s - a.s).slice(0, 5).map(y => y.x).sort((a, b) => a.t - b.t);
   return { days, notes };
 }
@@ -73,7 +76,7 @@ export function perceive(W, id) {
   return [
     WHO[id],
     S.view[id] && `[네가 요즘 ${o}를 보는 눈]\n${S.view[id]}`,
-    block('며칠 사이의 기억', days.map(m => `${m.day}일째. [객관적 사실] ${m[id + 'Facts'].join(' ')}${m[id] ? ` [당시 내 해석] ${m[id]}` : ''}`)),
+    block('며칠 사이의 기억', days.map(m => `${m.day}일째. [객관적 사실] ${[...m[id + 'Facts'], m[id + 'Event']].filter(Boolean).join(' ')}${m[id] ? ` [당시 내 해석] ${m[id]}` : ''}`)),
     block('잊지 않으려고 새겨 둔 것', notes.map(x => `- (${x.day}일째에) ${x.text}`)),
     block('네 상태', Object.entries(me.stats).map(([k, v]) => `- ${SCALE[k]}: ${level(v)}${MEANS[k] ? ` (${MEANS[k]})` : ''}`)),
     block('할 일', [...me.tasks.filter(t => t.left).map(t => `- ${t.title} (남은 분량 ${t.left})`), next && !me.out && `- 늦어도 ${hhmm(next.leave)}에는 출근해야 한다`, S.chores.length && `- 밀린 집안일: ${W.choreNames().join(', ')}`].filter(Boolean)),
@@ -95,7 +98,7 @@ ${opts.map(([c, t]) => `${c} : ${t}`).join('\n')}
 ${RULES}
 
 이 순간 너는 무엇을 하는가? JSON 객체 하나로만 답한다.
-{"thought": 지금 속으로 하는 생각 1~2문장, "act": 위 코드 중 하나. 실제로 일어나는 일은 이것뿐이다. 자리를 옮기려면 가는 코드를 고른다, "dialogue": 소리 내어 하는 말이나 보내는 문자. 없으면 null (다른 일을 하면서 말할 수도 있다), "gesture": 네 동작 한 문장 또는 null, "minutes": 이 일을 하고 나서 다음 일을 정할 때까지 지날 시간. 5~60분 사이 숫자. 그 사이에 누가 오거나 말을 걸거나 문자가 오면 바로 알아차린다. 말을 주고받는 동안은 몇십 초씩 흐르므로 무시된다, "mood": {${caps(id)}} (이번 순간에 달라진 만큼. 대개 0), "tag": 감정 한두 단어, "remember": 며칠 뒤에도 알아야 할 새로운 사실 한 문장. 오늘, 내일 대신 요일로 쓴다. 거의 항상 null}`;
+{"thought": 지금 속으로 하는 생각 1~2문장, "act": 위 코드 중 하나. 실제로 일어나는 일은 이것뿐이다. 자리를 옮기려면 가는 코드를 고른다, "dialogue": 소리 내어 하는 말이나 보내는 문자. 없으면 null (다른 일을 하면서 말할 수도 있다), "gesture": 네 동작 한 문장 또는 null, "minutes": 이 일을 하고 나서 다음 일을 정할 때까지 지날 시간. 5~60분 사이 숫자. 그 사이에 누가 오거나 말을 걸거나 문자가 오면 바로 알아차린다. 말을 주고받는 동안은 몇십 초씩 흐르므로 무시된다, "mood": {${caps(id)}} (이번 순간에 달라진 만큼. 대개 0), "tag": 감정 한두 단어, "remember": 며칠 뒤에도 알아야 할 새로운 사실 한 문장. 중요한 약속, 싸움, 눈에 밟힌 말이나 행동이 있으면 적고, 평범한 일상이면 null. 오늘, 내일 대신 요일로 쓴다}`;
 }
 /** AI 회사의 안전 필터에 막힌 답은 빈 답으로 친다. 같은 순간에 영영 멈춰 있지 않게 하기 위해서다. */
 const blocked = e => { if (e?.code === 'refused') return null; throw e; };
@@ -140,14 +143,14 @@ ${seen.join('\n') || '별일이 없었다.'}
 ${fact.join('\n')}
 
 자기 전에 오늘을 돌아본다. JSON 객체 하나로만 답한다.
-{"diary": 오늘 일기 1~2문장. 네 입장에서 쓴다. 잘못 짐작해도 된다, "view": 네가 ${o}를 보는 눈 2~3문장. 오늘의 객관적 사실에 근거한 변화만 반영한다. 달라진 게 없으면 거의 그대로 둔다}`, `${NAME[id]}의 일기`).catch(blocked);
+{"event": 오늘 실제로 있었던 일 가운데 나중에도 기억에 남을 핵심 1~2문장. 네가 보고 들은 사실만, 해석 없이 쓴다. 평범한 하루였으면 null, "diary": 오늘 일기 1~2문장. 네 입장에서 쓴다. 잘못 짐작해도 된다, "view": 네가 ${o}를 보는 눈 2~3문장. 오늘의 객관적 사실에 근거한 변화만 반영한다. 달라진 게 없으면 거의 그대로 둔다}`, `${NAME[id]}의 일기`).catch(blocked);
   const ok = v => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 400) : null);
-  return { diary: ok(r?.diary), view: ok(r?.view) ?? S.view[id] };
+  return { event: ok(r?.event), diary: ok(r?.diary), view: ok(r?.view) ?? S.view[id] };
 }
 /** 하루를 닫는다: 객관적 사실은 코드가, 해석은 본인이 남긴다. */
 export async function closeDay(W, day, ask) {
   const S = W.S, zenFacts = facts(S, day, 'zen'), kaiFacts = facts(S, day, 'kai'), z = await reflect(W, 'zen', day, zenFacts, ask), k = await reflect(W, 'kai', day, kaiFacts, ask);
   S.view = { zen: z.view, kai: k.view };
-  S.mem.push({ day, t: S.t, facts: facts(S, day), zenFacts, kaiFacts, zen: z.diary, kai: k.diary, spike: S.fired.some(f => S.t - f.t < DAY) });
+  S.mem.push({ day, t: S.t, facts: facts(S, day), zenFacts, kaiFacts, zen: z.diary, kai: k.diary, zenEvent: z.event, kaiEvent: k.event, spike: S.fired.some(f => S.t - f.t < DAY) });
   S.mem = S.mem.slice(-120);
 }

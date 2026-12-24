@@ -4,6 +4,10 @@ on:
   schedule:
     - cron: '3-59/10 * * * *'
   workflow_dispatch:
+    inputs:
+      watch:
+        description: 사이트를 보고 있는 동안 깨어 있기
+        required: false
   push:
     branches: [main]
 
@@ -37,17 +41,7 @@ jobs:
           LLM_MODELS: ${{ vars.LLM_MODELS }}
           LLM_SAFETY: ${{ vars.LLM_SAFETY }}
           LIVE_DIR: data
-        run: |
-          save() {
-            [ -f data/live.json ] || return 0
-            cp vercel.json data/
-            git -C data init -q -b live
-            git -C data add .
-            git -C data -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -q -m "이야기 갱신"
-            git -C data push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" live
-          }
-          # 2분마다 저장해서 진행된 데까지 바로 보이게 한다. 지금까지 따라잡았으면 끝낸다
-          for n in 1 2 3 4 5 6 7 8; do
-            LIVE_LIMIT=2 node live/run.mjs | tee log.txt; save
-            grep -q '따라잡음' log.txt && break
-          done
+          SAVE: 1
+          WATCH: ${{ inputs.watch }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node live/run.mjs

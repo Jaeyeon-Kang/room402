@@ -3,7 +3,10 @@ import { ROOM, World } from './engine.js';
 import { $, addScene, bubble, callsText, clearScenes, drawCalls, drawDiary, drawTalk, drawWorld, setTab, tab, toEnd, whenTab } from './view.js';
 
 const BASE = 'https://raw.githubusercontent.com/Jaeyeon-Kang/room402/live/';
-const get = f => fetch(`${BASE}${f}.json`, { cache: 'no-cache' }).then(r => (r.ok ? r.json() : r.status === 404 ? 'none' : null)).catch(() => null);
+const raw = f => fetch(`${BASE}${f}.json`, { cache: 'no-cache' }).then(r => (r.ok ? r.json() : r.status === 404 ? 'none' : null)).catch(() => null);
+/** 방금 저장된 것을 바로 읽고, 그 길이 막혀 있으면 공개 주소로 읽는다 */
+let direct = true;
+const get = async f => { if (direct) { const r = await fetch(`api/now?f=${f}`, { cache: 'no-cache' }).catch(() => null); if (r?.ok) return r.json(); if (r?.status === 503 || r?.status === 404) direct = false; } return raw(f); };
 let data = null, talk = [], at = 0, said = 0, lost = false;
 
 const world = (ev, s) => ({
@@ -18,7 +21,7 @@ function catchUp() {
   if (due.length) { const [t, ev, s] = due.at(-1); at = t; drawWorld(world(ev, s)); if (due.length < 3) bubble(ev); }
   const heard = talk.filter(x => x[0] <= now).length; if (heard !== said) { said = heard; if (tab === 'talk') show('talk'); }
   const quiet = at ? ago(now - at) : '', dots = '<p class="dots"><i></i><i></i><i></i></p>', live = at && now - at < 10 * 60e3; $('badge').hidden = !live;
-  const html = lost && !data ? '<p>이야기를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.</p>' : !at ? `<div class="card wait">${dots}<p>402호의 첫날을 준비하고 있어요.<br>준비되면 저절로 시작돼요.</p></div>` : live ? dots + (quiet ? `<p>마지막 장면 ${quiet}</p>` : '') : `<p>마지막 장면 ${quiet}<br>서버가 깨어나기를 기다리고 있어요. 그사이 있었던 일이 이어서 나와요.</p>`;
+  const html = lost && !data ? '<p>이야기를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.</p>' : !at ? `<div class="card wait">${dots}<p>402호의 첫날을 준비하고 있어요.<br>준비되면 저절로 시작돼요.</p></div>` : live ? dots + (quiet ? `<p>마지막 장면 ${quiet}</p>` : '') : `<p>마지막 장면 ${quiet}${data?.next > now ? '<br>다음 순간을 기다리고 있어요.' : waking ? '<br>402호를 깨우고 있어요. 30초쯤 걸려요.' : '<br>서버가 깨어나기를 기다리고 있어요. 그사이 있었던 일이 이어서 나와요.'}</p>`;
   if ($('cta').dataset.v !== html) { $('cta').dataset.v = html; $('cta').innerHTML = html; }
 }
 function show(t, how) {
@@ -26,7 +29,9 @@ function show(t, how) {
   if (t === 'diary') drawDiary((data?.mem ?? []).filter(m => m.at <= Date.now()));
   if (t === 'more') drawCalls(data?.calls ?? [], data ? `마지막으로 진행된 때: ${ago(Date.now() - data.updated) || '방금'}` : '');
 }
+let polled = 0;
 async function refresh() {
+  polled = Date.now();
   const [d, k] = await Promise.all([get('live'), get('talk')]); lost = d === null;
   if (d?.v === 2 && d.updated >= (data?.updated ?? 0)) {
     if (data && !d.f.some(f => f[0] === data.f[0]?.[0]) && d.f[0]?.[1].n <= data.f[0]?.[1].n) { clearScenes(); at = 0; } // 세계가 새로 시작됐다
@@ -34,6 +39,14 @@ async function refresh() {
   }
   if (Array.isArray(k)) talk = k;
   catchUp(); if (tab === 'more' || tab === 'diary') show(tab);
+}
+
+/** 보고 있는 동안 다음 순간이 다가오면 서버를 깨운다. 켜지는 데 30초쯤 걸려서 조금 일찍 부른다. */
+let called = 0, waking = false;
+async function wake() {
+  if (!direct || !data || document.hidden || Date.now() < (data.next ?? 0) - 35e3 || Date.now() - called < 20e3) return;
+  called = Date.now(); const r = await fetch('api/wake', { method: 'POST' }).then(r => r.json()).catch(() => null);
+  waking = ['waking', 'awake'].includes(r?.state); catchUp();
 }
 
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
@@ -44,9 +57,9 @@ $('copy').onclick = async e => { const b = e.currentTarget; try { await navigato
 $('talk').onclick = e => { if ('older' in e.target.dataset) show('talk', 'older'); };
 
 setTab('now'); whenTab(t => show(t, 'open')); drawWorld(World.fresh(() => 0).S); catchUp();
-refresh().then(() => { toEnd($('now')); if (tab !== 'now') show(tab, 'open'); });
-setInterval(catchUp, 1000); setInterval(refresh, 60e3);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { catchUp(); refresh(); } });
+refresh().then(() => { wake(); toEnd($('now')); if (tab !== 'now') show(tab, 'open'); });
+setInterval(catchUp, 1000); setInterval(() => { if (!document.hidden && (direct || Date.now() - polled > 60e3)) refresh(); wake(); }, 8e3);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { catchUp(); refresh().then(wake); } });
 
 // 새 버전이 올라오면 저절로 새로고침한다
 const page = () => fetch('./', { cache: 'no-store' }).then(r => (r.ok ? r.text() : null)).catch(() => null);

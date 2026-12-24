@@ -1,6 +1,7 @@
 // 백그라운드 실행기. 깨어날 때마다 지난번에 멈춘 순간부터 지금까지를 한 순간씩 살게 한다. 지금보다 앞서 가지 않는다.
 // 결과(state.json, live.json, talk.json)는 live 브랜치에 저장되고, 사이트는 있는 그대로 바로 보여 준다.
 import fs from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { World } from '../engine.js';
 import { closeDay, decide } from '../agent.js';
 
@@ -10,7 +11,8 @@ const { LLM_PROVIDER, LLM_MODELS, LLM_SAFETY } = process.env, llm = await import
 const DIR = process.env.LIVE_DIR ?? 'data', KEY = (process.env.LLM_API_KEY || process.env.GEMINI_API_KEY)?.trim();
 const WORLD = 8;               // 올리면 첫날부터 새로 시작한다
 const MIN = 60e3;
-const LIMIT = (+process.env.LIVE_LIMIT || 16) * MIN; // 한 번 실행하는 최대 시간
+const LIMIT = 16 * MIN;       // 한 번 실행하는 최대 시간
+const WATCH = !!process.env.WATCH; // 누가 보고 있어서 깨운 실행이면, 곧 이어질 순간은 기다렸다가 제때 정한다
 const say = t => console.log(new Date().toISOString().slice(11, 19), t);
 const read = (f, or) => { try { return JSON.parse(fs.readFileSync(`${DIR}/${f}.json`, 'utf8')); } catch { return or; } };
 const write = (f, v) => fs.writeFileSync(`${DIR}/${f}.json`, JSON.stringify(v));
@@ -36,27 +38,40 @@ const live = keep ? read('live', null) : { v: 2, f: [], mem: [], calls: [] }, ta
 const W = new World(st.S), began = Date.now(); let turns = 0, error = null;
 if (st.at > began) { for (const x of [...live.f, ...talk]) x[0] = Math.min(x[0], began); for (const m of live.mem) m.at = Math.min(m.at, began); st.at = began; } // 앞서 가 있던 이야기는 지금 다 보여 준다
 if (st.at) st.at = Math.max(st.at, began - 12 * 60 * MIN); // 반나절 넘게 못 깨어났으면 그 앞은 건너뛴다
+/** 다음 순간이 실제로 언제 오는가 */
+const due = () => (st.turn || st.close || !st.t ? 0 : st.at + pace(Math.min(W.S.ag.zen.wake, W.S.ag.kai.wake, W.due()[0]) - st.t, st.how));
+let saved = Date.now();
+function flush() {
+  for (const m of live.mem) Object.assign(m, (({ facts, zen, kai }) => ({ facts, zen, kai }))(W.S.mem.find(x => x.day === m.day) ?? m));
+  live.f = live.f.filter(f => f[0] > Date.now() - 14 * 60 * MIN).slice(-900); live.mem = live.mem.slice(-90); live.calls = live.calls.slice(-80); live.updated = Date.now(); live.next = error ? Date.now() + 10 * MIN : due(); delete live.until; // 막혔으면 10분 뒤에나 다시 깨우게 한다
+  st.S = W.S; st.rest = Object.fromEntries(Object.entries(llm.rest ?? {}).filter(([, t]) => t > Date.now() + 5 * MIN)); write('state', st); write('live', live); write('talk', talk.slice(-6000));
+  if (process.env.SAVE) execFileSync('bash', ['live/save.sh'], { stdio: 'inherit' }); saved = Date.now();
+}
 W.onEvent = ev => {
   st.at = Math.round(Math.max(st.at + (st.t ? pace(ev.t - st.t, st.how) : 0), live.f.length ? 0 : Date.now())); st.t = ev.t; st.how = mode(W);
   live.f.push([st.at, pick(ev), snap(W.S)]);
   if (ev.line && ev.type !== 'mutter') talk.push([st.at, ev.day, ev.t, ev.who, ev.line, +(ev.type === 'message')]);
 };
 try {
+  Object.assign(llm.rest ?? {}, st.rest);
   const list = LLM_MODELS ? LLM_MODELS.split(',').map(m => m.trim()) : await llm.models(KEY); if (!list.length) throw { code: 'no_model' };
   const ask = (p, what) => llm.ask({ key: KEY, list, safety }, p, { onLog: c => { live.calls.push({ ...c, what }); if (!c.ok) say(`실패 ${c.code} ${c.status ?? ''} ${c.model} ${c.msg ?? ''}`); }, onWait: s => say(`모두 붐벼서 ${s}초 기다림`) });
   while (Date.now() - began < LIMIT) {
     // 부탁이 실패하면 그 순간을 지어내지 않고, 다음 실행 때 같은 순간부터 다시 묻는다
     if (st.close) { await closeDay(W, st.close, ask); live.mem.push({ at: st.at, day: st.close }); say(`${st.close}일째를 돌아봄`); st.close = 0; continue; }
     if (!st.turn) {
-      const next = Math.min(W.S.ag.zen.wake, W.S.ag.kai.wake, W.due()[0]); if (st.t && st.at + pace(next - st.t, st.how) > Date.now()) { say('지금까지 따라잡음'); break; } // 아직 오지 않은 순간은 정하지 않는다
+      const wait = due() - Date.now(); // 아직 오지 않은 순간은 정하지 않는다
+      if (wait > 0) {
+        if (!WATCH || wait > 100e3) { say('지금까지 따라잡음'); break; }
+        flush(); await new Promise(r => setTimeout(r, wait)); continue;
+      }
       const day = W.S.day; st.turn = W.advance(); if (!st.turn) { st.close = day; continue; }
     }
     const turn = await decide(W, st.turn, ask); W.resolve(st.turn, turn); st.turn = null; st.how = mode(W); turns++;
     if (live.f.length) live.f.at(-1)[2] = snap(W.S);
+    if (Date.now() - saved > 20e3) flush(); // 따라잡는 동안에도 진행된 데까지 바로 보이게
   }
 } catch (e) { error = e?.code ?? String(e); say(`멈춤: ${error} ${e?.msg ?? ''}`); if (!e?.code) console.error(e); live.calls.push({ t: Date.now(), ms: 0, model: '', what: '이번 회차 중단', code: error, msg: e?.msg }); }
-for (const m of live.mem) Object.assign(m, (({ facts, zen, kai }) => ({ facts, zen, kai }))(W.S.mem.find(x => x.day === m.day) ?? m));
-live.f = live.f.filter(f => f[0] > Date.now() - 14 * 60 * MIN).slice(-900); live.mem = live.mem.slice(-90); live.calls = live.calls.slice(-80); live.updated = Date.now(); live.until = st.at;
-st.S = W.S; write('state', st); write('live', live); write('talk', talk.slice(-6000));
+flush();
 say(`판단 ${turns}번, 이야기 속 ${W.S.day}일째 ${new Date(W.S.t).toISOString().slice(11, 16)}`);
 process.exit(0);

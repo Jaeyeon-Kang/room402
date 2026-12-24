@@ -8,7 +8,8 @@ const BAN = [
   /(^|[\s"'])(입술|입|귀|귀짝|목|살|주둥이|혀)(을|를|도)?\s*(확|다|좍|쫙)?\s*찢/,
 ];
 const CURSE = [/역겹|역겨/, /건방/, /대가리/, /[시씨]발|씨바/, /지랄/, /병신/, /새끼/, /미친/, /꺼져/, /닥쳐/];
-const PUPPET = /(형|카이가쿠|젠이츠|상대)(이|가|은|는|의)?\s[^.]{0,16}(움찔|멈칫|흠칫|얼어붙|떨린|떨리|당황|밀려나|끌려오|울음)/; // 상대의 반응은 상대가 정한다
+// 상대의 반응은 상대가 정한다. 상대가 주어일 때만 막고, "형의 얼굴을 보고 멈칫했다"나 "형이 다가오자 멈칫한다" 같은 자기 동작은 통과한다.
+const PUPPET = /(형|카이가쿠|젠이츠|상대)(?:(?:이|가|은|는)|의\s*\S{1,4}(?:이|가|은|는))\s(?:(?!내가|나는|나도|내\s|[자니며면]\s|고\s|서\s)[^.]){0,16}(움찔|멈칫|흠칫|얼어붙|떨린|떨리|당황|밀려나|끌려오|울음)/;
 export const banned = s => BAN.some(p => p.test(s));
 const grams = s => { const t = s.replace(/[\s.,?!~…]/g, ''); return new Set(Array.from({ length: Math.max(0, t.length - 1) }, (_, i) => t.slice(i, i + 2))); };
 export function similar(a, b) { const x = grams(a), y = grams(b); if (!x.size || !y.size) return 0; let n = 0; for (const g of x) if (y.has(g)) n++; return n / (x.size + y.size - n); }

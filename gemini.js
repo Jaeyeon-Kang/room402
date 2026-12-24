@@ -16,11 +16,11 @@ async function call(key, path, body) {
   if (r.status === 429) throw { code: /limit: 0\b/.test(text) ? 'no_free' : /PerDay/i.test(text) ? 'daily' : 'minute', rest: (wait || 60e3) + 1e3, ...about };
   throw { code: r.status >= 500 ? 'overloaded' : 'upstream_error', ...about };
 }
-/** 키를 확인하고, 쓸 수 있는 Flash 계열 모델을 시도할 순서(최신 Flash-Lite 먼저)로 돌려준다. */
+/** 키를 확인하고, 쓸 수 있는 Flash 계열 모델을 시도할 순서(성능 좋은 최신 Flash 먼저, Flash-Lite는 그다음)로 돌려준다. */
 export async function models(key) {
   const j = await call(key, 'models?pageSize=1000');
   return (j.models ?? []).filter(m => m.supportedGenerationMethods?.includes('generateContent')).map(m => m.name.replace('models/', ''))
-    .filter(m => /^gemini-[\d.]+-flash(-lite)?$|^gemini-flash(-lite)?-latest$/.test(m)).sort((a, b) => lite(b) - lite(a) || ver(b) - ver(a)).slice(0, 10);
+    .filter(m => /^gemini-[\d.]+-flash(-lite)?$|^gemini-flash(-lite)?-latest$/.test(m)).sort((a, b) => lite(a) - lite(b) || ver(b) - ver(a));
 }
 function parse(text) {
   for (const t of [text, text.replace(/^[^]*?```(?:json)?\s*|\s*```[^]*$/g, ''), text.slice(text.search(/[[{]/), Math.max(text.lastIndexOf('}'), text.lastIndexOf(']')) + 1)]) try { return JSON.parse(t); } catch {}
@@ -33,12 +33,13 @@ export function resetAt(now = new Date()) {
 }
 export const resetTime = () => new Date(resetAt()).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' });
 
-const rest = {}, busy = {}, nextAt = {}; // 모델별: 이 시각까지 쉬게 둠, 연속으로 붐빈 횟수, 분당 한도를 지키는 다음 시각
+export const rest = {}; // 실행이 끝나도 하루 한도를 기억하도록 밖에서 저장한다
+const busy = {}, nextAt = {}; // 모델별: 이 시각까지 쉬게 둠, 연속으로 붐빈 횟수, 분당 한도를 지키는 다음 시각
 /** 한 모델이 붐비거나 한도에 걸리면 곧바로 다음 모델로 넘어간다. 전부 막혔을 때만 기다린다. */
 export async function ask({ key, list, safety }, prompt, { onWait, onLog, alive = () => true } = {}) {
   let last, broken = 0;
   for (let n = 0; n < 24; n++) {
-    const model = list.reduce((a, b) => ((rest[b] ?? 0) < (rest[a] ?? 0) && (rest[a] ?? 0) > Date.now() ? b : a)), wait = Math.max(rest[model] ?? 0, 0) - Date.now();
+    const ready = m => Math.max(rest[m] ?? 0, nextAt[m] ?? 0, Date.now()), model = list.reduce((a, b) => (ready(b) < ready(a) ? b : a)), wait = Math.max(rest[model] ?? 0, 0) - Date.now();
     if (wait > 15 * 60e3) throw last ?? { code: 'daily' };
     if (wait > 1000) onWait?.(Math.ceil(wait / 1e3));
     const at = Math.max(Date.now(), rest[model] ?? 0, nextAt[model] ?? 0); nextAt[model] = at + (lite(model) ? 4200 : 12500); await nap(at - Date.now());
