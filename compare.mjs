@@ -1,0 +1,6 @@
+import fs from 'fs'; const H = { 'x-goog-api-key': process.env.GEMINI_API_KEY, 'content-type': 'application/json' }, B = 'https://generativelanguage.googleapis.com/v1beta/';
+const P = JSON.parse(fs.readFileSync('prompts.json')), M = ['gemini-4-hydrogen', 'gemini-3-flash-preview', 'gemini-3.1-flash-lite'];
+await Promise.all(M.map(async m => { for (const [name, o, n] of P) for (const [k, p] of [['예전', o], ['새것', n]]) { const t = Date.now(); let s = ''; await new Promise(r => setTimeout(r, m.includes('lite') ? 4500 : 12500));
+  try { const r = await fetch(`${B}models/${m}:generateContent`, { method: 'POST', headers: H, signal: AbortSignal.timeout(60e3), body: JSON.stringify({ ...(p.system && { systemInstruction: { parts: [{ text: p.system }] } }), contents: (p.turns ?? [{ role: 'user', text: p }]).map(x => ({ role: x.role, parts: [{ text: x.text }] })), generationConfig: { responseMimeType: 'application/json', ...(!m.includes('lite') && { thinkingConfig: { thinkingLevel: 'low' } }) } }) }), x = await r.json();
+    s = r.ok ? (x.candidates?.[0]?.content?.parts ?? []).filter(q => !q.thought).map(q => q.text).join('').replace(/\s+/g, ' ') : r.status + ' ' + JSON.stringify(x.error).replace(/\s+/g, ' ').slice(0, 260); } catch (e) { s = 'ERR ' + e.message; }
+  console.log(`RESULT ${name} | ${m} | ${k} | ${s.slice(0, 900)}`); } }));
