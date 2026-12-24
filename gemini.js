@@ -2,8 +2,8 @@
 const BASE = 'https://generativelanguage.googleapis.com/v1beta/';
 const nap = ms => new Promise(r => setTimeout(r, ms));
 // 부르는 모델과 값(100만 토큰에 몇 달러, [넣는 글, 나오는 글]). 여기 없는 모델은 부르지 않는다. 앞에 있는 것부터 쓴다.
-// 3.8은 2026년 말까지 반값이지만 새해 값으로 적어 두었다
-const PRICE = { 'gemini-3-flash-preview': [.5, 3], 'gemini-3.8-flash': [1.5, 7.5], 'gemini-3.1-flash-lite': [.25, 1.5], 'gemini-3.5-flash-lite': [.3, 2.5] };
+// 3.8은 2026년 말까지 반값이다
+const PRICE = { 'gemini-3-flash-preview': [.5, 3], 'gemini-3.8-flash': Date.now() < Date.UTC(2027, 0, 1) ? [.75, 3.75] : [1.5, 7.5], 'gemini-3.1-flash-lite': [.25, 1.5], 'gemini-3.5-flash-lite': [.3, 2.5] };
 /** hit: 앞서 보낸 것과 앞부분이 같아서 십 분의 일 값만 내는 글 */
 const cost = (m, put, out, hit = 0) => { const [a, b] = PRICE[m] ?? [4, 20]; return ((put - hit * .9) * a + out * b) / 1e6; };
 const ver = m => +(m.match(/^gem\w+-([\d.]+)/)?.[1] ?? 0), lite = m => m.includes('-lite');
