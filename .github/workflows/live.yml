@@ -31,7 +31,7 @@ jobs:
         run: |
           mkdir -p data
           if git fetch --depth=1 origin live; then
-            for f in state live talk; do git show FETCH_HEAD:$f.json > data/$f.json; done
+            for f in state live talk log; do git show FETCH_HEAD:$f.json > data/$f.json || rm -f data/$f.json; done
           fi
       - name: 다음 이야기 쓰고 저장하기
         env:

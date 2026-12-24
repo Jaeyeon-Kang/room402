@@ -69,14 +69,23 @@ $('down').onclick = () => { toEnd($('now')); $('down').hidden = true; };
 
 // ── 대화: 말한 것만 [날, 시각, 누구, 말, 문자 여부] ──
 let shown = 300;
-export function drawTalk(all, how) {
+/** all: [일째, 시각, 누구, 말, 0 말·1 문자·2 혼잣말, 속마음]. deep이면 속마음까지 보여 준다. */
+export function drawTalk(all, how, deep) {
   const box = $('talk'), stick = how === 'open' || (!how && atEnd(box)), was = box.scrollHeight - box.scrollTop; if (how === 'open') shown = 300; if (how === 'older') shown += 400;
   let p = null; const list = all.slice(-shown);
-  box.innerHTML = '<ol class="feed">' + (all.length > shown ? '<li class="sys"><button data-older>이전 대화 더 보기</button></li>' : '') + (list.length ? '' : '<li class="blank">아직 나눈 말이 없어요.</li>') + list.map(x => {
-    const [day, t, who, text, msg] = x, nd = p?.[0] !== day, gap = nd || t - p[1] > 10 * 60e3, head = gap || p[2] !== who; p = x;
-    return `${nd ? `<li class="day pin">${day}일째 ${dayName(t)}</li>` : ''}${gap ? `<li class="tm">${clock(t)}</li>` : ''}<li class="m ${who}${head ? ' new' : ''}"><i class="av">${head ? ICON[who] : ''}</i><div>${head ? `<b class="n">${NAME[who]}</b>` : ''}<p class="l">${msg ? '<small>문자</small> ' : ''}${esc(text)}</p></div></li>`;
-  }).join('') + '</ol>';
+  box.innerHTML = `<div><div class="pick"><button data-deep="0" aria-pressed="${!deep}">말만</button><button data-deep="1" aria-pressed="${!!deep}">속마음까지</button><button data-save>저장</button></div><ol class="feed">` + (all.length > shown ? '<li class="sys"><button data-older>이전 대화 더 보기</button></li>' : '') + (list.length ? '' : '<li class="blank">아직 나눈 말이 없어요.</li>') + list.map(x => {
+    const [day, t, who, text, kind, thought] = x, nd = p?.[0] !== day, gap = nd || t - p[1] > 10 * 60e3, head = gap || p[2] !== who; p = x;
+    return `${nd ? `<li class="day pin">${day}일째 ${dayName(t)}</li>` : ''}${gap ? `<li class="tm">${clock(t)}</li>` : ''}<li class="m ${who}${head ? ' new' : ''}"><i class="av">${head ? ICON[who] : ''}</i><div>${head ? `<b class="n">${NAME[who]}</b>` : ''}${text ? `<p class="l${kind === 2 ? ' alone' : ''}">${kind === 1 ? '<small>문자</small> ' : kind === 2 ? '<small>혼잣말</small> ' : ''}${esc(text)}</p>` : ''}${thought ? `<p class="th">${esc(thought)}</p>` : ''}</div></li>`;
+  }).join('') + '</ol></div>';
   if (how === 'older') box.scrollTop = box.scrollHeight - was; else if (stick) toEnd(box);
+}
+/** 말과 속마음을 글 파일로 옮긴다 */
+export function logText(rows) {
+  let day = 0;
+  return '402호 기록\n' + rows.map(([d, t, who, text, kind, thought]) => {
+    const top = d === day ? '' : `\n── ${d}일째 ${dayName(t)} ──\n`; day = d;
+    return `${top}\n${clock(t)} ${NAME[who]}${text ? `${kind === 1 ? ' (문자)' : kind === 2 ? ' (혼잣말)' : ''}: ${text}` : ''}${thought ? `\n   속마음: ${thought}` : ''}`;
+  }).join('\n') + '\n';
 }
 
 // ── 일기 ──
