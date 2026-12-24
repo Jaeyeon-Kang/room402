@@ -14,7 +14,7 @@ const TRY = 3;                 // 이야기 속 이날만 모든 판단을 3.8 F
 const MIN = 60e3;
 const WATCH = !!process.env.WATCH; // 누가 보고 있어서 깨운 실행
 const LIMIT = (WATCH ? 5 : 16) * MIN; // 한 번 실행하는 최대 시간. 보고 있으면 화면이 끝나기 전에 다음 실행을 부른다
-const CAP = new Date(Date.now() + 540 * MIN).toISOString().startsWith('2026-12-24') ? 3 : 1, IDLE = CAP * .4; // 하루에 쓸 돈(달러). 12월 24일만 3달러. 보는 사람이 없을 때는 IDLE까지만 쓰고 나머지는 볼 때를 위해 남긴다
+const CAP = 10, IDLE = CAP * .4; // 하루에 쓸 돈(달러). 보는 사람이 없을 때는 IDLE까지만 쓰고 나머지는 볼 때를 위해 남긴다
 const say = t => console.log(new Date().toISOString().slice(11, 19), t);
 const read = (f, or) => { try { return JSON.parse(fs.readFileSync(`${DIR}/${f}.json`, 'utf8')); } catch { return or; } };
 const write = (f, v) => fs.writeFileSync(`${DIR}/${f}.json`, JSON.stringify(v));
