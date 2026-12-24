@@ -9,7 +9,7 @@ import { closeDay, decide } from '../agent.js';
 const { LLM_PROVIDER, LLM_MODELS, LLM_SAFETY } = process.env, llm = await import(`../${LLM_PROVIDER || 'gemini'}.js`), safety = LLM_SAFETY ? JSON.parse(LLM_SAFETY) : undefined;
 
 const DIR = process.env.LIVE_DIR ?? 'data', KEY = (process.env.LLM_API_KEY || process.env.GEMINI_API_KEY)?.trim();
-const WORLD = 8;               // 올리면 첫날부터 새로 시작한다
+const WORLD = 9;               // 올리면 첫날부터 새로 시작한다
 const MIN = 60e3;
 const WATCH = !!process.env.WATCH; // 누가 보고 있어서 깨운 실행
 const LIMIT = (WATCH ? 5 : 16) * MIN; // 한 번 실행하는 최대 시간. 보고 있으면 화면이 끝나기 전에 다음 실행을 부른다
@@ -44,6 +44,7 @@ if (st.at) st.at = Math.max(st.at, WATCH ? began : began - 12 * 60 * MIN); // �
 const due = () => (st.turn || st.close || !st.t ? 0 : st.at + pace(Math.min(W.S.ag.zen.wake, W.S.ag.kai.wake, W.due()[0]) - st.t, st.how));
 let saved = Date.now();
 function flush(end) {
+  if (!keep && !turns) return; // 새 세계는 첫 장면이 나온 뒤에야 옛 기록을 대신한다. 한도가 차기 전에는 옛 기록을 그대로 둔다
   for (const m of live.mem) Object.assign(m, (({ facts, zen, kai, zenEvent, kaiEvent }) => ({ facts, zen, kai, zenEvent, kaiEvent }))(W.S.mem.find(x => x.day === m.day) ?? m));
   live.f = live.f.filter(f => f[0] > Date.now() - 14 * 60 * MIN).slice(-900); live.mem = live.mem.slice(-90); live.calls = live.calls.slice(-80); live.updated = Date.now(); live.rest = error === 'daily' && llm.resetAt ? llm.resetAt() : error ? Date.now() + 10 * MIN : 0; live.why = error; delete live.until; delete live.next; // 막혔으면 10분 뒤에나 다시 깨우게 한다
   live.mind = Object.fromEntries(['zen', 'kai'].map(id => [id, { self: W.S.self?.[id], view: W.S.view[id] }]));
