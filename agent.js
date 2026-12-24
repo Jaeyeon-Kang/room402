@@ -43,24 +43,27 @@ const RULES = `쓰는 법
 const place = (S, id, r) => (r === id ? '내 방' : ROOM[r][0]);
 const when = (S, t) => { const n = Math.floor((S.t - 5 * HOUR) / DAY) - Math.floor((t - 5 * HOUR) / DAY); return n === 0 ? hhmm(t) : n === 1 ? `어제 ${hhmm(t)}` : `${n}일 전`; };
 /** 내가 직접 보고 들은 일. 내 일에는 그때의 속마음이 붙고, 상대의 일에는 겉으로 드러난 것만 있다. */
+const known = (S, id) => S.log.filter(e => e.seen.includes(id) || e.sound?.by.includes(id));
 export function perceived(S, id, n = 18) {
-  return S.log.filter(e => e.seen.includes(id) || e.sound?.by.includes(id)).slice(-n).map(e => {
+  return known(S, id).slice(-n).map(e => {
     if (!e.seen.includes(id)) return `${when(S, e.t)} [${place(S, id, e.loc)} 쪽] ${e.sound.text}`;
     const who = e.who === id ? '나' : e.who === 'sys' ? '' : NAME[e.who], out = [e.line && `"${e.line}"`, e.gesture && `(${e.gesture})`, e.text].filter(Boolean).join(' ');
     return `${when(S, e.t)} ${e.type === 'message' ? '[문자]' : `[${place(S, id, e.loc)}]`} ${who}${who ? ': ' : ''}${out || '가만히 있었다.'}${e.who === id && e.thought ? ` / 속으로: ${e.thought}` : ''}`;
   });
 }
 /** 기억 꺼내기: 최신성 + 중요도 + 지금 상황과의 관련성 */
-function remembered(S, id, now) {
+/** since: 방금 일로 따로 보여 주는 구간의 시작. 그 안에서 적은 메모는 되풀이하지 않는다. */
+function remembered(S, id, now, since) {
   const score = (t, text, w = 0) => Math.pow(.85, (S.t - t) / DAY) + w + similar(text, now) * 3;
   const days = S.mem.map(m => ({ m, s: score(m.t, [...m[id + 'Facts'], m[id + 'Event'], m[id]].filter(Boolean).join(' '), (m.spike && id === 'kai' ? .4 : 0) + (/잠긴 문|없었다/.test(m[id + 'Facts'].join()) ? .2 : 0)) })).sort((a, b) => b.s - a.s).slice(0, 3).map(x => x.m).sort((a, b) => a.t - b.t);
-  const notes = S.notes[id].map(x => ({ x, s: score(x.t, x.text, .3) })).sort((a, b) => b.s - a.s).slice(0, 5).map(y => y.x).sort((a, b) => a.t - b.t);
+  const notes = S.notes[id].filter(x => x.t < since).map(x => ({ x, s: score(x.t, x.text, .3) })).sort((a, b) => b.s - a.s).slice(0, 5).map(y => y.x).sort((a, b) => a.t - b.t);
   return { days, notes };
 }
 const block = (title, lines) => (lines.length ? `[${title}]\n${lines.join('\n')}` : null);
 /** 이 사람이 지금 알 수 있는 것만 모은다. 상대의 속마음, 상태 수치, 메모, 일기, 바깥일은 들어오지 않는다. */
 export function perceive(W, id) {
-  const S = W.S, me = S.ag[id], ot = S.ag[other(id)], o = NAME[other(id)], next = me.outings[0], seen = perceived(S, id), { days, notes } = remembered(S, id, seen.slice(-4).join(' ') + S.chores.join(' '));
+  const S = W.S, me = S.ag[id], ot = S.ag[other(id)], o = NAME[other(id)], next = me.outings[0], seen = perceived(S, id), since = known(S, id).slice(-18)[0]?.t ?? S.t, { days, notes } = remembered(S, id, seen.slice(-4).join(' ') + S.chores.join(' '), since);
+  const earlier = known(S, id).filter(e => e.day === S.day && e.t < since && e.line && (e.heard || e.type === 'message')).slice(-20).map(e => `${hhmm(e.t)} ${e.who === id ? '나' : o}: "${e.line}"`);
   const here = [];
   if (me.out) here.push(`나는 ${me.out.work ? '회사에' : '밖에'} 있다. 잠깐 휴대폰을 봤다.`);
   else {
@@ -83,6 +86,7 @@ export function perceive(W, id) {
     me.memo && `[오늘 밖에서 있었던 일. ${o}는 모른다]\n${me.memo}`,
     id === 'kai' && me.hint && `[안에서 올라오는 것]\n${me.hint}`,
     me.past && `[불쑥 떠오른 장면. 어디서 본 건지 모른다]\n${me.past}`,
+    block('오늘 앞서 둘이 나눈 말', earlier),
     block('조금 전까지 네가 보고 들은 일', seen),
     `[지금] ${S.day}일째 ${WD[weekday(S)]}요일 ${hhmm(S.t)}, ${S.weather}.${isWeekend(S) ? ' 쉬는 날이다.' : ''}\n${here.join(' ')}`,
   ].filter(Boolean).join('\n\n');

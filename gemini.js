@@ -1,7 +1,7 @@
 // 구글 Gemini 연결. 다른 회사 모델을 쓰려면 같은 모양(models, ask)의 파일을 만들고 LLM_PROVIDER에 그 이름을 넣는다.
 const BASE = 'https://generativelanguage.googleapis.com/v1beta/';
 const nap = ms => new Promise(r => setTimeout(r, ms));
-const ver = m => +(m.match(/gemini-([\d.]+)/)?.[1] ?? 0), lite = m => m.includes('-lite');
+const ver = m => +(m.match(/gemini-([\d.]+)/)?.[1] ?? 0), lite = m => m.includes('-lite'), grade = m => (lite(m) ? 2 : m.includes('helium') ? 1 : 0); // 헬륨은 답이 20초 넘게 걸려서 뒤로 둔다
 
 async function call(key, path, body, patience = 45e3) {
   let r; const stop = new AbortController(), timer = setTimeout(() => stop.abort(), patience);
@@ -16,11 +16,11 @@ async function call(key, path, body, patience = 45e3) {
   if (r.status === 429) throw { code: /limit: 0\b/.test(text) ? 'no_free' : /PerDay/i.test(text) ? 'daily' : 'minute', rest: (wait || 60e3) + 1e3, ...about };
   throw { code: r.status >= 500 ? 'overloaded' : 'upstream_error', ...about };
 }
-/** 키를 확인하고, 쓸 수 있는 Flash 계열 모델을 시도할 순서(성능 좋은 최신 Flash 먼저, Flash-Lite는 그다음)로 돌려준다. */
+/** 키를 확인하고, 무료로 답하는 모델을 시도할 순서(성능 좋은 최신 모델 먼저, Flash-Lite는 마지막)로 돌려준다. */
 export async function models(key) {
   const j = await call(key, 'models?pageSize=1000');
   return (j.models ?? []).filter(m => m.supportedGenerationMethods?.includes('generateContent')).map(m => m.name.replace('models/', ''))
-    .filter(m => /^gemini-[\d.]+-flash(-lite)?$|^gemini-flash(-lite)?-latest$/.test(m)).sort((a, b) => lite(a) - lite(b) || ver(b) - ver(a));
+    .filter(m => /^gemini-[\d.]+-flash(-lite)?$|^gemini-3-flash-preview$|^gemini-4-(hydrogen|helium)$|^gemini-flash(-lite)?-latest$/.test(m)).sort((a, b) => grade(a) - grade(b) || ver(b) - ver(a));
 }
 function parse(text) {
   text = text.replace(/([:,[]\s*)\+(?=\d)/g, '$1'); // +2처럼 쓴 숫자
