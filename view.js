@@ -32,14 +32,25 @@ export function drawWorld(S) {
   $('where').innerHTML = ['zen', 'kai'].map(id => { const a = S.ag[id]; return `<p><b>${ICON[id]} ${NAME[id]}</b> ${a.loc === 'out' ? (a.out?.work ? '회사' : '외출 중') : a.asleep ? '자는 중' : a.loc === id ? '자기 방' : ROOM[a.loc][0]}</p>`; }).join('') + '<svg viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1.5 6 6.5l5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
   for (const k of Object.keys(STAT)) { const v = S.ag[STAT[k][0]].stats[k]; $('b-' + k).style.width = v + '%'; $('v-' + k).textContent = v; }
 }
-// 좁은 화면: 집 그림을 위로 밀면 접히고 아래로 밀면 펴진다. 손잡이를 눌러도 된다
+// 좁은 화면: 집 그림을 손가락을 따라 스르륵 접고 편다. 손잡이를 눌러도 된다
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
-function fold(on) { document.body.classList.toggle('fold', on); $('fold').setAttribute('aria-expanded', !on); $('fold').setAttribute('aria-label', on ? '집 그림 펴기' : '집 그림 접기'); store.set('room402.fold', on ? '1' : ''); }
-fold(store.get('room402.fold') === '1');
-let from = null, slid = false;
-$('sky').addEventListener('pointerdown', e => { from = e.clientY; slid = false; });
-addEventListener('pointerup', e => { if (from === null) return; const d = e.clientY - from; from = null; if (Math.abs(d) > 28) { slid = true; fold(d < 0); } });
-$('fold').onclick = () => { if (!slid) fold(!document.body.classList.contains('fold')); };
+const clip = $('clip'), full = () => $('plan').offsetHeight; let folded = false, drag = null, slid = false;
+/** 보이는 높이를 px로 맞춘다. 그림은 아래쪽이 붙은 채로 밀려 올라간다. */
+const open = h => { clip.style.height = h + 'px'; $('plan').style.transform = `translateY(${h - full()}px)`; };
+function fold(on, slide = true) {
+  folded = on; clip.classList.toggle('slide', slide); open(clip.offsetHeight); clip.offsetHeight; open(on ? 0 : full());
+  $('fold').setAttribute('aria-expanded', !on); $('fold').setAttribute('aria-label', on ? '집 그림 펴기' : '집 그림 접기'); store.set('room402.fold', on ? '1' : '');
+}
+const narrow = matchMedia('(max-width:899px)');
+const fit = () => { clip.classList.remove('slide'); if (narrow.matches) open(folded ? 0 : full()); else clip.style.height = $('plan').style.transform = ''; };
+folded = store.get('room402.fold') === '1'; fit(); addEventListener('resize', fit);
+$('sky').addEventListener('pointerdown', e => { slid = false; if (narrow.matches) drag = { y: e.clientY, h: clip.offsetHeight, at: e.timeStamp, last: e.clientY, v: 0 }; });
+addEventListener('pointermove', e => {
+  if (!drag) return; const d = e.clientY - drag.y; if (!slid && Math.abs(d) < 6) return;
+  slid = true; clip.classList.remove('slide'); drag.v = (e.clientY - drag.last) / Math.max(1, e.timeStamp - drag.at); drag.last = e.clientY; drag.at = e.timeStamp; open(Math.max(0, Math.min(full(), drag.h + d)));
+});
+for (const k of ['pointerup', 'pointercancel']) addEventListener(k, () => { if (drag && slid) fold(Math.abs(drag.v) > .25 ? drag.v < 0 : clip.offsetHeight < full() / 2); drag = null; }); // 휙 밀면 그 방향으로, 천천히 놓으면 가까운 쪽으로
+$('fold').onclick = () => { if (!slid) fold(!folded); };
 $('where').onclick = () => { if (!slid) $('where').setAttribute('aria-expanded', $('stats').classList.toggle('open')); };
 let sayTimer;
 export function bubble(ev) {

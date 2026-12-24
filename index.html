@@ -52,7 +52,7 @@ body{display:grid;grid-template:auto auto minmax(0,1fr)/minmax(0,1.08fr) minmax(
 .who h2{font-size:16px;margin-bottom:6px}.g{display:grid;grid-template-columns:5em 1fr 2em;gap:12px;align-items:center;min-height:30px;font-size:15px}.g b{text-align:end;font-variant-numeric:tabular-nums}
 .bar{height:10px;border-radius:6px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;border-radius:6px;transition:width .5s}.zen .bar i{background:#e8ab00}.kai .bar i{background:#6676ea}
 </style>
-<section id="sky" aria-label="402호 집 그림"><div id="plan"><svg viewBox="0 0 760 470" role="img" aria-label="거실, 주방, 두 사람의 방, 욕실, 현관이 있는 집 그림"></svg><div id="tz" class="tok" title="젠이츠">⚡</div><div id="tk" class="tok" title="카이가쿠">🌩️</div><div id="say" hidden></div></div><button id="where" type="button" aria-label="두 사람의 상태 펼치기" aria-expanded="false"></button><button id="fold" type="button"><i></i></button></section>
+<section id="sky" aria-label="402호 집 그림"><div id="clip"><div id="plan"><svg viewBox="0 0 760 470" role="img" aria-label="거실, 주방, 두 사람의 방, 욕실, 현관이 있는 집 그림"></svg><div id="tz" class="tok" title="젠이츠">⚡</div><div id="tk" class="tok" title="카이가쿠">🌩️</div><div id="say" hidden></div></div></div><button id="where" type="button" aria-label="두 사람의 상태 펼치기" aria-expanded="false"></button><button id="fold" type="button"><i></i></button></section>
 <section id="stats" aria-label="두 사람의 상태"></section>
 </div>
 <style>
@@ -111,7 +111,7 @@ dialog{border:0;border-radius:22px;background:var(--bg);color:var(--ink);width:m
 @media(max-width:899px){body{font-size:15px;display:flex;flex-direction:column}
 .top{padding:6px 12px;gap:6px;border:0}.top h1{font-size:19px;margin-inline-end:3px}#clock{font-size:13.5px;line-height:1.28;display:block}#clock b,#clock span{display:block}.top button{padding:0 12px;min-height:40px;font-size:14px}.badge{font-size:13px}
 #left{display:contents}#sky{flex:none;padding:8px 10px}#plan text{font-size:25px;stroke-width:7px}.tok{width:32px;height:32px;margin:-16px 0 0 -16px;font-size:16px;border-width:2.5px!important}.tok.zz::after{bottom:-13px;padding:0 5px}#say{display:none}
-#sky{touch-action:none;padding-bottom:0}#fold{display:grid;place-items:center;width:100%;min-height:24px;height:24px;padding:0;background:none}#fold i{width:44px;height:5px;border-radius:9px;background:#fffc;box-shadow:0 0 0 1px #0002}.fold #plan{display:none}.fold #where{margin-top:0}.pick{top:-10px}
+#sky{touch-action:none;padding-bottom:0}#fold{display:grid;place-items:center;width:100%;min-height:24px;height:24px;padding:0;background:none}#fold i{width:44px;height:5px;border-radius:9px;background:#fffc;box-shadow:0 0 0 1px #0002}#clip{overflow:hidden}#clip.slide,#clip.slide #plan{transition:height .32s cubic-bezier(.2,.8,.3,1),transform .32s cubic-bezier(.2,.8,.3,1)}#fold{cursor:grab}.pick{top:-10px}
 #where{margin-top:7px;gap:6px;cursor:pointer;position:relative}#where p{padding:6px 10px;font-size:14px}#where svg{display:block;position:absolute;right:12px;width:12px;color:#5d596c;transition:transform .2s}#where[aria-expanded=true] svg{transform:rotate(180deg)}
 #stats{display:none;flex:none;padding:10px 14px;gap:6px 18px;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--line)}#stats.open{display:grid}.who h2{font-size:14px;margin-bottom:2px}.g{grid-template-columns:4.7em 1fr 1.7em;gap:6px;font-size:13.5px;min-height:24px}.bar{height:8px}
 body:not([data-tab=now]) :is(#sky,#stats){display:none}
@@ -124,7 +124,7 @@ body:not([data-tab=now]) :is(#sky,#stats){display:none}
 <section><h3>화면 보는 법</h3><div class="demo">
 <div><p class="l zen">형, 밥은?</p><p>색칠된 말풍선은 소리 내어 한 말이에요. 노란색이 젠이츠, 파란색이 카이가쿠예요.</p></div>
 <div><p class="th">안 먹었다. 말하면 뭐라도 꺼내 올 테니까.</p><p>흐린 구름 말풍선은 속마음이에요. 상대는 이걸 몰라요.</p></div>
-<div><p><span class="sw">거실</span></p><p>집 그림에서 환한 방은 불이 켜진 방이에요. 자물쇠가 붙으면 안에서 잠근 거예요. 휴대폰에서는 집 그림을 위로 밀면 접히고 아래로 밀면 펴져요.</p></div>
+<div><p><span class="sw">거실</span></p><p>집 그림에서 환한 방은 불이 켜진 방이에요. 자물쇠가 붙으면 안에서 잠근 거예요. 휴대폰에서는 집 그림을 손가락으로 끌어 올리면 접히고 내리면 펴져요.</p></div>
 </div></section>
 <section><h3>왜 조용할 때가 있나요?</h3><p>할 말이 없으면 말하지 않기 때문이에요. 어떤 날은 두 마디, 어떤 날은 서른 마디가 될 수 있어요.</p><p>보고 있을 때는 둘이 이야기할 때만 실제와 비슷한 속도로 흘러가고, 조용한 시간은 몇 초 만에 건너뛰어요. 보고 있지 않을 때는 천천히 흘러가요.</p></section>
 <section><h3>화면을 꺼도 계속되나요?</h3><p>네. 402호는 서버에서 돌아가요. 다시 열면 못 본 장면까지 쌓여 있어요.</p><p>사이트를 열면 서버가 깨어나서 못 본 시간을 이어서 진행하고, 보고 있는 동안에는 한 순간씩 그때그때 정해서 보여 줘요. 앞서 만들어 두거나 숨겨 두는 장면은 없어요.</p></section>
