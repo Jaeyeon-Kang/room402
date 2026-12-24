@@ -21,7 +21,7 @@ function catchUp() {
   if (due.length) { const [t, ev, s] = due.at(-1); at = t; drawWorld(world(ev, s), data.f[data.f.indexOf(due.at(-1)) - 1]?.[2].st); if (due.length < 3) bubble(ev); }
   const heard = talk.length + (data?.f.at(-1)?.[1].n ?? 0); if (heard !== said) { said = heard; if (tab === 'talk' || tab === 'text') show(tab); }
   const quiet = at ? ago(now - at) : '', dots = '<p class="dots"><i></i><i></i><i></i></p>', live = at && now - at < 90e3; $('badge').hidden = !live;
-  const html = lost && !data ? '<p>이야기를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.</p>' : !at ? `<div class="card wait">${dots}<p>402호의 첫날을 준비하고 있어요.<br>준비되면 저절로 시작돼요.</p></div>` : live ? dots + (quiet ? `<p>마지막 장면 ${quiet}</p>` : '') : `<p>마지막 장면 ${quiet}${data?.rest > now ? (data.why === 'daily' ? '<br>오늘 쓸 수 있는 AI 횟수를 다 썼어요. 오후 5시쯤 다시 이어져요.' : '<br>AI가 잠깐 막혔어요. 10분쯤 뒤에 다시 이어져요.') : waking ? '<br>402호를 깨우고 있어요. 30초쯤 걸려요.' : '<br>서버가 깨어나기를 기다리고 있어요. 그사이 있었던 일이 이어서 나와요.'}</p>`;
+  const html = lost && !data ? '<p>이야기를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.</p>' : !at ? `<div class="card wait">${dots}<p>402호의 첫날을 준비하고 있어요.<br>준비되면 저절로 시작돼요.</p></div>` : live ? dots + (quiet ? `<p>마지막 장면 ${quiet}</p>` : '') : `<p>마지막 장면 ${quiet}${data?.rest > now ? (data.why === 'budget' ? '<br>오늘 쓰기로 한 금액을 다 썼어요. 밤 12시가 지나면 다시 이어져요.' : data.why === 'no_credit' ? '<br>충전한 금액을 다 썼어요. 충전하면 다시 이어져요.' : data.why === 'daily' ? '<br>오늘 쓸 수 있는 AI 횟수를 다 썼어요. 오후 5시쯤 다시 이어져요.' : '<br>AI가 잠깐 막혔어요. 10분쯤 뒤에 다시 이어져요.') : waking ? '<br>402호를 깨우고 있어요. 30초쯤 걸려요.' : '<br>서버가 깨어나기를 기다리고 있어요. 그사이 있었던 일이 이어서 나와요.'}</p>`;
   if ($('cta').dataset.v !== html) { $('cta').dataset.v = html; $('cta').innerHTML = html; }
 }
 /** 말과 행동, 속마음을 처음부터 모두. 저장된 기록에, 그 뒤로 방금 올라온 장면을 잇는다. 오래 켜 두어 그 사이가 비면 기록을 다시 읽는다. */
@@ -41,7 +41,7 @@ function show(t, how) {
   if (t === 'talk') drawTalk(talk.map(x => x.slice(1)), how);
   if (t === 'text') { drawLog(rows(), how); if (holed()) loadLog().then(() => drawLog(rows(), how)); }
   if (t === 'diary') drawDiary((data?.mem ?? []).filter(m => m.at <= Date.now()), data?.mind);
-  if (t === 'more') drawCalls(data?.calls ?? [], data ? `마지막으로 진행된 때: ${ago(Date.now() - data.updated) || '방금'}` : '');
+  if (t === 'more') drawCalls(data?.calls ?? [], data ? `마지막으로 진행된 때: ${ago(Date.now() - data.updated) || '방금'}${data.spend ? `<br>오늘 쓴 돈: 약 ${data.spend.usd.toFixed(2)}달러 (하루에 ${data.spend.cap}달러까지)<br>지금까지 쓴 돈: 약 ${data.spend.all.toFixed(2)}달러` : ''}` : '');
 }
 let polled = 0;
 async function refresh() {

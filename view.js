@@ -129,7 +129,7 @@ export function drawDiary(mem, mind) {
 }
 
 // ── 연결 상태와 기록 ──
-const WHY = { overloaded: '서버가 붐벼요', minute: '1분 사용량을 넘었어요', daily: '이 AI의 오늘 무료 사용량을 다 썼어요', no_free: '무료로 쓸 수 없는 AI예요', no_model: '쓸 수 없는 AI예요', bad_key: '키가 맞지 않아요', invalid_json: '답이 깨져서 왔어요', refused: '빈 답이 왔어요', network: '인터넷 연결이 끊겼어요', rate_limited: 'Claude 사용 한도에 걸렸어요', not_granted: 'Claude 사용을 허용하지 않았어요', session_expired: '로그인이 풀렸어요', };
+const WHY = { overloaded: '서버가 붐벼요', minute: '1분 사용량을 넘었어요', daily: '이 AI의 오늘 무료 사용량을 다 썼어요', no_free: '무료로 쓸 수 없는 AI예요', no_credit: '충전한 금액을 다 썼어요', no_model: '쓸 수 없는 AI예요', bad_key: '키가 맞지 않아요', invalid_json: '답이 깨져서 왔어요', refused: '빈 답이 왔어요', network: '인터넷 연결이 끊겼어요', rate_limited: 'Claude 사용 한도에 걸렸어요', not_granted: 'Claude 사용을 허용하지 않았어요', session_expired: '로그인이 풀렸어요', };
 const why = c => (WHY[c.code] ?? '알 수 없는 오류예요') + (c.status ? ` (${c.status})` : '');
 const wall = t => new Date(t).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' });
 export function drawCalls(calls, note) {

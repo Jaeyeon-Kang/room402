@@ -13,6 +13,7 @@ const WORLD = 9;               // 올리면 첫날부터 새로 시작한다
 const MIN = 60e3;
 const WATCH = !!process.env.WATCH; // 누가 보고 있어서 깨운 실행
 const LIMIT = (WATCH ? 5 : 16) * MIN; // 한 번 실행하는 최대 시간. 보고 있으면 화면이 끝나기 전에 다음 실행을 부른다
+const CAP = .5, IDLE = .2;     // 하루에 쓸 돈(달러). 보는 사람이 없을 때는 IDLE까지만 쓰고 나머지는 볼 때를 위해 남긴다
 const say = t => console.log(new Date().toISOString().slice(11, 19), t);
 const read = (f, or) => { try { return JSON.parse(fs.readFileSync(`${DIR}/${f}.json`, 'utf8')); } catch { return or; } };
 const write = (f, v) => fs.writeFileSync(`${DIR}/${f}.json`, JSON.stringify(v));
@@ -37,6 +38,8 @@ const old = read('state', null), keep = old?.world === WORLD;
 const st = keep ? old : { world: WORLD, S: World.fresh().S, at: 0, t: 0 }; // at: 마지막 장면의 실제 시각, t: 그 장면의 이야기 속 시각
 const live = keep ? read('live', null) : { v: 2, f: [], mem: [], calls: [] }, talk = keep ? read('talk', []) : [], log = keep ? read('log', []) : []; // log: 말과 행동, 속마음을 처음부터 모두 남긴 기록
 if (log[0]?.length === 7 && st.S.log[0].n === 1) log.length = 0; // 행동이 빠져 있던 옛 기록은 처음부터 다시 옮긴다
+const today = () => new Date(Date.now() + 540 * MIN).toISOString().slice(0, 10), spend = old?.spend ?? { day: today(), usd: 0, all: 0 }; // 한국 날짜로 센다. 세계를 새로 시작해도 이어 센다
+function pay(usd = 0) { if (spend.day !== today()) { spend.day = today(); spend.usd = 0; } spend.usd += usd; spend.all += usd; return spend.usd; }
 const W = new World(st.S), began = Date.now(); let turns = 0, error = null;
 if (st.at > began) { for (const x of [...live.f, ...talk]) x[0] = Math.min(x[0], began); for (const m of live.mem) m.at = Math.min(m.at, began); st.at = began; } // 앞서 가 있던 이야기는 지금 다 보여 준다
 if (st.at) st.at = Math.max(st.at, WATCH ? began : began - 12 * 60 * MIN); // 반나절 넘게 못 깨어났으면 그 앞은 건너뛴다
@@ -46,7 +49,7 @@ let saved = Date.now();
 function flush(end) {
   if (!keep && !turns) return; // 새 세계는 첫 장면이 나온 뒤에야 옛 기록을 대신한다. 한도가 차기 전에는 옛 기록을 그대로 둔다
   for (const m of live.mem) Object.assign(m, (({ facts, zen, kai, zenEvent, kaiEvent }) => ({ facts, zen, kai, zenEvent, kaiEvent }))(W.S.mem.find(x => x.day === m.day) ?? m));
-  live.f = live.f.filter(f => f[0] > Date.now() - 14 * 60 * MIN).slice(-900); live.mem = live.mem.slice(-90); live.calls = live.calls.slice(-80); live.updated = Date.now(); live.rest = error === 'daily' && llm.resetAt ? llm.resetAt() : error ? Date.now() + 10 * MIN : 0; live.why = error; delete live.until; delete live.next; // 막혔으면 10분 뒤에나 다시 깨우게 한다
+  live.f = live.f.filter(f => f[0] > Date.now() - 14 * 60 * MIN).slice(-900); live.mem = live.mem.slice(-90); live.calls = live.calls.slice(-80); live.updated = Date.now(); live.rest = error === 'budget' ? (pay() >= CAP ? Date.parse(today()) + 900 * MIN : 0) : error === 'daily' && llm.resetAt ? llm.resetAt() : error ? Date.now() + 10 * MIN : 0; live.why = live.rest ? error : null; live.spend = { ...spend, cap: CAP }; st.spend = spend; delete live.until; delete live.next; // 막혔으면 10분 뒤에나 다시 깨우게 한다
   live.mind = Object.fromEntries(['zen', 'kai'].map(id => [id, { self: W.S.self?.[id], view: W.S.view[id] }]));
   st.S = W.S; st.rest = Object.fromEntries(Object.entries(llm.rest ?? {}).filter(([, t]) => t > Date.now() + 5 * MIN)); write('state', st); write('live', live); write('talk', talk.slice(-6000));
   if (end) { const from = log.at(-1)?.[0] ?? 0; for (const e of W.S.log) { const row = e.n > from && logRow(e); if (row) log.push(row); } write('log', log.slice(-12000)); }
@@ -61,7 +64,7 @@ try {
   Object.assign(llm.rest ?? {}, st.rest);
   const list = LLM_MODELS ? LLM_MODELS.split(',').map(m => m.trim()) : await llm.models(KEY); if (!list.length) throw { code: 'no_model' };
   const small = list.filter(m => llm.light?.(m)); // 큰 모델은 하루 몫이 적어서 중요한 순간에만 쓴다. 다 쓰면 가벼운 모델이, 그것도 다 쓰면 한도가 찰 때까지 멈춘다
-  const ask = (p, what, big) => llm.ask({ key: KEY, list: big || !small.length ? list : small, safety }, p, { onLog: c => { live.calls.push({ ...c, what }); if (!c.ok) say(`실패 ${c.code} ${c.status ?? ''} ${c.model} ${c.msg ?? ''}`); }, onWait: s => say(`모두 붐벼서 ${s}초 기다림`) });
+  const ask = (p, what, big) => { if (pay() >= (WATCH ? CAP : IDLE)) throw { code: 'budget', msg: `오늘 ${spend.usd.toFixed(3)}달러` }; return llm.ask({ key: KEY, list: big || !small.length ? list : small, safety }, p, { onLog: c => { pay(c.usd); live.calls.push({ ...c, what }); if (!c.ok) say(`실패 ${c.code} ${c.status ?? ''} ${c.model} ${c.msg ?? ''}`); }, onWait: s => say(`모두 붐벼서 ${s}초 기다림`) }); };
   while (Date.now() - began < LIMIT) {
     // 부탁이 실패하면 그 순간을 지어내지 않고, 다음 실행 때 같은 순간부터 다시 묻는다
     if (st.close) { await closeDay(W, st.close, ask); live.mem.push({ at: st.at, day: st.close }); say(`${st.close}일째를 돌아봄`); st.close = 0; continue; }
@@ -77,7 +80,8 @@ try {
     if (live.f.length) live.f.at(-1)[2] = snap(W.S);
     if (Date.now() - saved > 20e3) flush(); // 따라잡는 동안에도 진행된 데까지 바로 보이게
   }
-} catch (e) { error = e?.code ?? String(e); say(`멈춤: ${error} ${e?.msg ?? ''}`); if (!e?.code) console.error(e); live.calls.push({ t: Date.now(), ms: 0, model: '', what: '이번 회차 중단', code: error, msg: e?.msg }); }
+} catch (e) { error = e?.code ?? String(e); say(`멈춤: ${error} ${e?.msg ?? ''}`); if (!e?.code) console.error(e); if (error !== 'budget') live.calls.push({ t: Date.now(), ms: 0, model: '', what: '이번 회차 중단', code: error, msg: e?.msg }); }
 flush(true);
+say(`쓴 돈: 오늘 ${spend.usd.toFixed(4)}달러, 모두 ${spend.all.toFixed(4)}달러`);
 say(`판단 ${turns}번, 이야기 속 ${W.S.day}일째 ${new Date(W.S.t).toISOString().slice(11, 16)}`);
 process.exit(0);

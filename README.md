@@ -18,6 +18,8 @@
 
 켜는 법: 저장소 Settings > Secrets and variables > Actions에 `GEMINI_API_KEY`를 추가한다. 끄는 법: Actions 탭에서 이 워크플로를 Disable 한다. 첫날부터 다시 시작하려면 `live/run.mjs`의 `WORLD`를 1 올린다.
 
+쓰는 돈: 유료 키 기준이다. `gemini.js`의 `PRICE`에 적힌 모델만 부르고, 응답에 적혀 오는 사용량으로 금액을 세어 `live/run.mjs`의 `CAP`(하루 상한), `IDLE`(보는 사람이 없을 때의 상한)에서 멈춘다. 날짜는 한국 시각으로 바뀐다.
+
 AI 바꾸는 법: 같은 화면의 Variables에 `LLM_MODELS`(모델 이름을 쉼표로), `LLM_SAFETY`(Gemini `safetySettings` JSON)를 넣는다. 다른 회사 모델은 `gemini.js`와 같은 모양의 파일을 만들고 `LLM_PROVIDER`에 파일 이름을, Secrets의 `LLM_API_KEY`에 키를 넣는다.
 
 ## 파일
