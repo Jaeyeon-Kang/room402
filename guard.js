@@ -16,13 +16,14 @@ export function similar(a, b) { const x = grams(a), y = grams(b); if (!x.size ||
 const text = (v, max) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
 /** 통과하면 { turn }, 걸리면 { why }. 무엇을 하기로 했는지는 바꾸지 않는다. 15자 이하의 짧은 말은 반복 검사를 하지 않는다. */
 const HARSH = {
-  zen: [/카이가쿠|^야[\s,.!?]/, '너는 그를 이름이나 "야"로 부르지 않는다. 언제나 "형"이다', /[시씨]발|씨바|지랄|뒈|좆|병신|새끼|썩어문드러/, '너는 화가 나도 욕설을 하지 않는다. 서툰 투정이나 말끝을 흐리는 말로 한다'],
+  zen: [/카이가쿠|^야[\s,.!?]/, '너는 그를 이름이나 "야"로 부르지 않는다. 언제나 "형"이다', /[시씨]발|씨바|지랄|뒈|좆|병신|새끼|썩어문드러/, '너는 화가 나도 욕설을 하지 않는다. 서툰 투정이나 말끝을 흐리는 말로 한다',
+    /(?:(?<![필중])요|죠|[습입합됩갑옵줍]니다)(?=\s*(?:[.,?!~…]|$))/, '너는 형에게 언제나 반말을 쓴다. 존댓말을 반말로 바꾼다'],
   kai: [/감히|짓밟/, '만화 악역 같은 말투다. 건조하게 한다', /미친년|썅년|저년|년아/, '상대는 남자다. 그 욕은 맞지 않는다'],
 };
 export function inspect(raw, { id, codes, mine = [], past = '' }) {
   if (!raw || typeof raw !== 'object') return { why: 'JSON 객체가 아니다' };
   const t = {
-    act: text(raw.act, 30), line: text(raw.dialogue, 300), gesture: text(raw.gesture, 120)?.replace(/^\((.*)\)$/, '$1') || null, thought: text(raw.thought, 300), tag: text(raw.tag, 12), remember: text(raw.remember, 160),
+    act: text(raw.act, 30), line: text(raw.dialogue, 300), gesture: text(raw.gesture, 120)?.replace(/^\((.*)\)$/, '$1') || null, thought: text(raw.thought, 300), remember: text(raw.remember, 160),
     minutes: Number(raw.minutes), mood: raw.mood && typeof raw.mood === 'object' ? raw.mood : {},
   };
   if (!codes.includes(t.act)) return { why: `act "${t.act}"는 지금 할 수 있는 일의 코드가 아니다` };
@@ -33,7 +34,7 @@ export function inspect(raw, { id, codes, mine = [], past = '' }) {
   if (t.gesture && PUPPET.test(t.gesture)) return { why: 'gesture에 상대의 반응을 썼다. 네가 하려는 동작까지만 쓴다' };
   if (t.line && t.line.length > 15 && mine.slice(-3).some(p => similar(p, t.line) >= .7)) return { why: '방금 한 말을 거의 그대로 되풀이했다' };
   if (t.line && CURSE.some(w => w.test(t.line) && mine.filter(p => w.test(p)).length >= 2)) return { why: '요즘 같은 욕을 너무 자주 썼다. 다른 말로 한다' };
-  if (t.line) for (let i = 0; i < 4; i += 2) if (HARSH[id]?.[i].test(t.line)) return { why: HARSH[id][i + 1] };
+  if (t.line) for (let i = 0; i < HARSH[id]?.length; i += 2) if (HARSH[id][i].test(t.line)) return { why: HARSH[id][i + 1] };
   if (past.length > 15 && similar(past, t.thought) >= .7) return { why: 'thought가 바로 전 생각과 거의 같다. 그 뒤로 시간이 흘렀다. 지금 떠오르는 생각을 쓴다' };
   return { turn: t };
 }

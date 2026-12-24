@@ -40,6 +40,12 @@ const live = keep ? read('live', null) : { v: 2, f: [], mem: [], calls: [] }, ta
 if (log[0]?.length === 7 && st.S.log[0].n === 1) log.length = 0; // 행동이 빠져 있던 옛 기록은 처음부터 다시 옮긴다
 const today = () => new Date(Date.now() + 540 * MIN).toISOString().slice(0, 10), spend = old?.spend ?? { day: today(), usd: 0, all: 0 }; // 한국 날짜로 센다. 세계를 새로 시작해도 이어 센다
 function pay(usd = 0) { if (spend.day !== today()) { spend.day = today(); spend.usd = 0; } spend.usd += usd; spend.all += usd; return spend.usd; }
+if (keep && !st.eased) { // 2026-12-24: 감정 수치가 한쪽으로만 쌓이던 문제를 고치며 수치만 처음으로 되돌린다. 이야기와 기억은 그대로다
+  const { zen, kai } = st.S.ag; Object.assign(kai.stats, { trust: 20, fear: 45, fatigue: 52 }); Object.assign(zen.stats, { obsession: 35, restraint: 75, assurance: 25 });
+  for (const a of [zen, kai]) { a.today = {}; for (const o of [a.out, ...a.outings]) if (o) delete o.fx.fear; }
+  for (const id of ['zen', 'kai']) st.S.notes[id] = st.S.notes[id].filter(x => !/단수/.test(x.text));
+}
+st.eased = true;
 const W = new World(st.S), began = Date.now(); let turns = 0, error = null;
 if (st.at > began) { for (const x of [...live.f, ...talk]) x[0] = Math.min(x[0], began); for (const m of live.mem) m.at = Math.min(m.at, began); st.at = began; } // 앞서 가 있던 이야기는 지금 다 보여 준다
 if (st.at) st.at = Math.max(st.at, WATCH ? began : began - 12 * 60 * MIN); // 반나절 넘게 못 깨어났으면 그 앞은 건너뛴다
