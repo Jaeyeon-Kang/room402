@@ -1,5 +1,5 @@
 // 402호를 지켜보는 화면. 세계는 서버(live/run.mjs)에서 돌아가고, 여기서는 그 기록을 바로 보여 주기만 한다.
-import { ROOM, World } from './engine.js';
+import { logRow, ROOM, World } from './engine.js';
 import { $, addScene, bubble, callsText, clearScenes, drawCalls, drawDiary, drawLog, drawTalk, drawWorld, logText, setTab, tab, toEnd, whenTab } from './view.js';
 
 const BASE = 'https://raw.githubusercontent.com/Jaeyeon-Kang/room402/live/';
@@ -18,26 +18,29 @@ const ago = ms => { const m = Math.floor(ms / 60e3); return m < 1 ? '' : m < 60 
 function catchUp() {
   const now = Date.now(), due = data ? data.f.filter(f => f[0] > at && f[0] <= now) : [];
   for (const [, ev] of due) addScene(ev);
-  if (due.length) { const [t, ev, s] = due.at(-1); at = t; drawWorld(world(ev, s)); if (due.length < 3) bubble(ev); }
+  if (due.length) { const [t, ev, s] = due.at(-1); at = t; drawWorld(world(ev, s), data.f[data.f.indexOf(due.at(-1)) - 1]?.[2].st); if (due.length < 3) bubble(ev); }
   const heard = talk.length + (data?.f.at(-1)?.[1].n ?? 0); if (heard !== said) { said = heard; if (tab === 'talk' || tab === 'text') show(tab); }
   const quiet = at ? ago(now - at) : '', dots = '<p class="dots"><i></i><i></i><i></i></p>', live = at && now - at < 90e3; $('badge').hidden = !live;
   const html = lost && !data ? '<p>이야기를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.</p>' : !at ? `<div class="card wait">${dots}<p>402호의 첫날을 준비하고 있어요.<br>준비되면 저절로 시작돼요.</p></div>` : live ? dots + (quiet ? `<p>마지막 장면 ${quiet}</p>` : '') : `<p>마지막 장면 ${quiet}${data?.rest > now ? (data.why === 'daily' ? '<br>오늘 쓸 수 있는 AI 횟수를 다 썼어요. 오후 5시쯤 다시 이어져요.' : '<br>AI가 잠깐 막혔어요. 10분쯤 뒤에 다시 이어져요.') : waking ? '<br>402호를 깨우고 있어요. 30초쯤 걸려요.' : '<br>서버가 깨어나기를 기다리고 있어요. 그사이 있었던 일이 이어서 나와요.'}</p>`;
   if ($('cta').dataset.v !== html) { $('cta').dataset.v = html; $('cta').innerHTML = html; }
 }
-/** 말과 속마음을 처음부터 모두. 저장된 기록에, 그 뒤로 방금 올라온 장면을 잇는다. */
+/** 말과 행동, 속마음을 처음부터 모두. 저장된 기록에, 그 뒤로 방금 올라온 장면을 잇는다. 오래 켜 두어 그 사이가 비면 기록을 다시 읽는다. */
 let log = null;
-const loadLog = async () => { log ??= await get('log').then(d => (Array.isArray(d) ? d : [])); };
-const rows = () => { const last = log?.at(-1)?.[0] ?? 0; return [...(log ?? []).map(x => x.slice(1)), ...(data?.f ?? []).map(f => f[1]).filter(e => e.n > last && (e.line || e.thought)).map(e => [e.day, e.t, e.who, e.line, e.type === 'message' ? 1 : e.type === 'mutter' ? 2 : 0, e.thought])]; };
+const holed = () => !log || (data?.f[0]?.[1].n ?? 0) > (log.at(-1)?.[0] ?? 0) + 1;
+const loadLog = async () => { if (holed()) { const d = await get('log'); if (Array.isArray(d)) log = d; else if (d === 'none') log = []; } };
+const rows = () => { const last = log?.at(-1)?.[0] ?? 0; return [...(log ?? []).map(x => x.slice(1)), ...(data?.f ?? []).map(f => f[1]).filter(e => e.n > last).map(logRow).filter(Boolean).map(x => x.slice(1))]; };
 async function save() {
+  await loadLog();
   const file = new File([logText(rows())], '402호 로그.txt', { type: 'text/plain' });
   if (navigator.canShare?.({ files: [file] })) return navigator.share({ files: [file] }).catch(() => {});
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5e3);
 }
-async function copy(b, text) { const was = b.textContent; try { await navigator.clipboard.writeText(text); b.textContent = '복사했어요'; } catch { b.textContent = '복사하지 못했어요'; } setTimeout(() => { b.textContent = was; }, 2000); }
+/** text가 아직 오는 중이어도 된다. 아이폰은 누른 바로 그때 복사를 시작해야 허락한다 */
+async function copy(b, text) { const was = b.textContent; try { await navigator.clipboard.write([new ClipboardItem({ 'text/plain': Promise.resolve(text).then(t => new Blob([t], { type: 'text/plain' })) })]); b.textContent = '복사했어요'; } catch { b.textContent = '복사하지 못했어요'; } setTimeout(() => { b.textContent = was; }, 2000); }
 function show(t, how) {
   if (t === 'talk') drawTalk(talk.map(x => x.slice(1)), how);
-  if (t === 'text') { drawLog(rows(), how); if (how === 'open' && !log) loadLog().then(() => drawLog(rows(), 'open')); }
-  if (t === 'diary') drawDiary((data?.mem ?? []).filter(m => m.at <= Date.now()));
+  if (t === 'text') { drawLog(rows(), how); if (holed()) loadLog().then(() => drawLog(rows(), how)); }
+  if (t === 'diary') drawDiary((data?.mem ?? []).filter(m => m.at <= Date.now()), data?.mind);
   if (t === 'more') drawCalls(data?.calls ?? [], data ? `마지막으로 진행된 때: ${ago(Date.now() - data.updated) || '방금'}` : '');
 }
 let polled = 0;
@@ -63,10 +66,10 @@ async function wake() {
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
 const thoughts = () => document.body.classList.toggle('mute', !$('secret').checked);
 $('secret').checked = store.get('room402.thoughts') !== 'off'; thoughts();
-$('secret').onchange = () => { thoughts(); store.set('room402.thoughts', $('secret').checked ? 'on' : 'off'); };
+$('secret').onchange = () => { thoughts(); clearScenes(); at = 0; catchUp(); store.set('room402.thoughts', $('secret').checked ? 'on' : 'off'); };
 $('copy').onclick = e => copy(e.currentTarget, callsText(data?.calls ?? []));
 $('talk').onclick = e => { if ('older' in e.target.dataset) show('talk', 'older'); };
-$('oldlog').onclick = () => show('text', 'older'); $('savelog').onclick = save; $('copylog').onclick = e => copy(e.currentTarget, logText(rows()));
+$('oldlog').onclick = () => show('text', 'older'); $('savelog').onclick = save; $('copylog').onclick = e => copy(e.currentTarget, loadLog().then(() => logText(rows())));
 
 setTab('now'); whenTab(t => show(t, 'open')); drawWorld(World.fresh(() => 0).S); catchUp();
 refresh().then(() => { wake(); toEnd($('now')); if (tab !== 'now') show(tab, 'open'); });

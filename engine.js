@@ -55,6 +55,11 @@ const HEAR = {
   tired: ['발걸음과 문 닫는 소리가 평소보다 무겁다.', '발을 끄는 소리가 난다.', '물건 내려놓는 소리가 평소보다 거칠다.'],
   soft: ['말끝의 날이 평소보다 조금 덜 서 있다.', '목소리가 평소보다 조금 풀려 있다.', '문 여닫는 소리가 평소보다 조용하다.'],
 };
+/** 로그 한 줄: [번호, 일째, 시각, 누구, 말, 0 말·1 문자·2 혼잣말, 속마음, 행동, 밖의 일, 떠오른 장면, 문득] */
+export const logRow = e => {
+  const act = [e.text, e.gesture].filter(Boolean).join(' ') || null; if (!e.line && !e.thought && !act) return null;
+  return [e.n, e.day, e.t, e.who, e.line ?? null, e.type === 'message' ? 1 : e.type === 'mutter' ? 2 : 0, e.thought ?? null, act, e.memo ?? null, e.past ?? null, (e.who === 'kai' && e.hint) || null];
+};
 export const ENV = {
   downpour: ['living', '폭우가 쏟아진다. 가까운 곳에서 천둥이 친다.', 8], rain: ['living', '비가 내리기 시작했다.', 1],
   package: ['entrance', '문 앞에 택배 상자가 놓여 있다.', 5], bill: ['entrance', '우편함에 가스요금 고지서가 들어 있다.', 14],

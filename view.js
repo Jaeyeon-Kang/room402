@@ -12,12 +12,16 @@ export const toEnd = box => { box.scrollTop = box.scrollHeight; };
 
 // ── 집 그림 ──
 $('plan').querySelector('svg').innerHTML = ART + Object.entries(LABEL).map(([k, [x, y]]) => `<text id="n-${k}" x="${x}" y="${y}"></text>`).join('');
-$('stats').innerHTML = ['zen', 'kai'].map(id => `<div class="who ${id}"><h2>${ICON[id]} ${NAME[id]}</h2>${Object.entries(STAT).filter(([, s]) => s[0] === id).map(([k, s]) => `<div class="g"><span>${s[1]}</span><div class="bar"><i id="b-${k}"></i></div><b id="v-${k}"></b></div>`).join('')}</div>`).join('');
+$('stats').innerHTML = ['zen', 'kai'].map(id => `<div class="who ${id}"><h2>${ICON[id]} ${NAME[id]}</h2>${Object.entries(STAT).filter(([, s]) => s[0] === id).map(([k, s]) => `<div class="g"><span>${s[1]}</span><div class="bar${k === 'trust' ? ' cut' : ''}"><i id="b-${k}"></i></div><b id="v-${k}"></b><em id="e-${k}"></em></div>`).join('')}</div>`).join('');
+for (const [id, el] of [['zen', 'tz'], ['kai', 'tk']]) $(el).innerHTML = ICON[id];
+const RISKY = { fear: v => v >= 65, fatigue: v => v >= 75, restraint: v => v <= 25 }; // 막대 색을 바꿔 알릴 만한 때
+const SKYICON = { 맑음: '☀️', 흐림: '☁️', 비: '🌧️', 폭우: '⛈️' };
 const SKY = h => (h < 5 ? '#4a4180' : h < 7 ? '#f3bd9c' : h < 16 ? '#a9daf0' : h < 19 ? '#f2a57c' : h < 21 ? '#8577bf' : '#4a4180');
-export function drawWorld(S) {
-  const h = new Date(S.t).getUTCHours(), night = h < 5 || h >= 19, wet = /비|폭우/.test(S.weather);
-  $('clock').innerHTML = `<b>${S.day}일째 ${dayName(S.t)}</b><span>${clock(S.t)} ${esc(S.weather)}</span>`;
-  $('sky').style.background = wet && !night ? '#a9bccb' : SKY(h);
+/** was: 바로 앞 장면의 스탯. 마지막 장면에서 바뀐 만큼을 막대 끝에 적는다 */
+export function drawWorld(S, was) {
+  const h = new Date(S.t).getUTCHours(), night = h < 5 || h >= 19, wet = /비|폭우/.test(S.weather), storm = S.weather === '폭우';
+  $('clock').innerHTML = `<b>${S.day}일째 ${dayName(S.t)}</b><span>${clock(S.t)} ${SKYICON[S.weather] ?? ''} ${esc(S.weather)}</span>`;
+  $('sky').style.backgroundColor = !wet ? SKY(h) : night ? (storm ? '#2b2d40' : '#3b3d55') : storm ? '#8596a5' : '#a9bccb'; $('sky').classList.toggle('storm', storm);
   $('n-out').textContent = '밖';
   for (const [k, r] of Object.entries(S.rooms)) {
     $('n-' + k).textContent = ROOM[k][0] + (r.locked ? ' 🔒' : '');
@@ -30,7 +34,7 @@ export function drawWorld(S) {
     el.style.left = x / W * 100 + '%'; el.style.top = y / H * 100 + '%'; el.classList.toggle('zz', a.asleep);
   }
   $('where').innerHTML = ['zen', 'kai'].map(id => { const a = S.ag[id]; return `<p><b>${ICON[id]} ${NAME[id]}</b> ${a.loc === 'out' ? (a.out?.work ? '회사' : '외출 중') : a.asleep ? '자는 중' : a.loc === id ? '자기 방' : ROOM[a.loc][0]}</p>`; }).join('') + '<svg viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1.5 6 6.5l5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
-  for (const k of Object.keys(STAT)) { const v = S.ag[STAT[k][0]].stats[k]; $('b-' + k).style.width = v + '%'; $('v-' + k).textContent = v; }
+  for (const k of Object.keys(STAT)) { const v = S.ag[STAT[k][0]].stats[k]; const d = was ? v - was[k] : 0; $('b-' + k).style.width = v + '%'; $('b-' + k).classList.toggle('risky', !!RISKY[k]?.(v)); $('v-' + k).textContent = v; $('e-' + k).textContent = d ? (d > 0 ? '+' : '−') + Math.abs(d) : ''; }
 }
 // 좁은 화면: 집 그림을 손가락을 따라 스르륵 접고 편다. 손잡이를 눌러도 된다
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
@@ -42,11 +46,11 @@ function fold(on, slide = true) {
   $('fold').setAttribute('aria-expanded', !on); $('fold').setAttribute('aria-label', on ? '집 그림 펴기' : '집 그림 접기'); store.set('room402.fold', on ? '1' : '');
 }
 const narrow = matchMedia('(max-width:899px)');
-const fit = () => { clip.classList.remove('slide'); if (narrow.matches) open(folded ? 0 : full()); else clip.style.height = $('plan').style.transform = ''; };
+const fit = () => { if (!full()) return; clip.classList.remove('slide'); if (narrow.matches) open(folded ? 0 : full()); else clip.style.height = $('plan').style.transform = ''; };
 folded = store.get('room402.fold') === '1'; fit(); addEventListener('resize', fit);
 $('sky').addEventListener('pointerdown', e => { slid = false; if (narrow.matches) drag = { y: e.clientY, h: clip.offsetHeight, at: e.timeStamp, last: e.clientY, v: 0 }; });
 addEventListener('pointermove', e => {
-  if (!drag) return; const d = e.clientY - drag.y; if (!slid && Math.abs(d) < 6) return;
+  if (!drag) return; const d = e.clientY - drag.y; if (!slid && Math.abs(d) < 10) return;
   slid = true; clip.classList.remove('slide'); drag.v = (e.clientY - drag.last) / Math.max(1, e.timeStamp - drag.at); drag.last = e.clientY; drag.at = e.timeStamp; open(Math.max(0, Math.min(full(), drag.h + d)));
 });
 for (const k of ['pointerup', 'pointercancel']) addEventListener(k, () => { if (drag && slid) fold(Math.abs(drag.v) > .25 ? drag.v < 0 : clip.offsetHeight < full() / 2); drag = null; }); // 휙 밀면 그 방향으로, 천천히 놓으면 가까운 쪽으로
@@ -62,20 +66,22 @@ export function bubble(ev) {
 
 // ── 지금: 장면을 메신저처럼 쌓는다 ──
 let last = {};
-/** 시각은 10분 넘게 지났을 때만, 이름은 사람이 바뀔 때만 적는다 */
+const NOTE = { memo: '👜 오늘 밖에서', past: '🌙 떠오른 장면', hint: '❗ 문득' };
+/** 시각은 10분 넘게 지났을 때만, 이름은 사람이 바뀔 때만 적는다. 속마음을 꺼 두었으면 속마음뿐인 장면은 아예 그리지 않는다 */
 export function addScene(ev) {
+  if (document.body.classList.contains('mute')) { ev = { ...ev, thought: null, memo: null, past: null, hint: null }; if (!ev.line && !ev.text && !ev.gesture) return; }
   const box = $('now'), stick = atEnd(box); let html = '';
-  if (ev.day !== last.day) html += `<li class="day">${ev.day}일째 ${dayName(ev.t)}</li>`;
+  if (ev.day !== last.day) html += `<li class="day pin">${ev.day}일째 ${dayName(ev.t)}</li>`;
   if (ev.day !== last.day || ev.t - last.t > 10 * 60e3) { html += `<li class="tm">${clock(ev.t)}</li>`; last.who = null; }
   last.day = ev.day; last.t = ev.t;
   if (ev.who === 'sys') { html += `<li class="sys">${esc(ev.text)}</li>`; last.who = null; }
   else {
-    const quiet = !ev.line && !ev.thought && !ev.gesture && !ev.memo;
-    const acts = [ev.text, ev.gesture].filter(Boolean).map(esc).join(' '), th = (name, t) => (t ? `<p class="th">${name ? `<b>${name}</b> ` : ''}${esc(t)}</p>` : '');
+    const quiet = !ev.line && !ev.thought && !ev.gesture && !ev.memo && !ev.past && !ev.hint;
+    const acts = [ev.text, ev.gesture].filter(Boolean).map(esc).join(' '), note = k => (ev[k] ? `<p class="note ${k}"><b>${NOTE[k]}</b>${esc(ev[k])}</p>` : '');
     if (quiet) { html += `<li class="sys">${ICON[ev.who]} ${NAME[ev.who]}, ${acts}</li>`; last.who = null; }
     else {
       const head = last.who !== ev.who; last.who = ev.who;
-      html += `<li class="m ${ev.who}${head ? ' new' : ''}"><i class="av">${head ? ICON[ev.who] : ''}</i><div>${head ? `<b class="n">${NAME[ev.who]}</b>` : ''}${ev.line ? `<p class="l${ev.type === 'mutter' ? ' alone' : ''}">${ev.type === 'message' ? '<small>문자</small> ' : ev.type === 'mutter' ? '<small>혼잣말</small> ' : ''}${esc(ev.line)}</p>` : ''}${acts ? `<p class="a">${acts}</p>` : ''}${th('오늘 밖에서', ev.memo)}${th('떠오른 장면', ev.past)}${ev.who === 'kai' ? th('문득', ev.hint) : ''}${th('', ev.thought)}</div></li>`;
+      html += `<li class="m ${ev.who}${head ? ' new' : ''}"><i class="av">${head ? ICON[ev.who] : ''}</i><div>${head ? `<b class="n">${NAME[ev.who]}</b>` : ''}${ev.line ? `<p class="l${ev.type === 'mutter' ? ' alone' : ''}">${ev.type === 'message' ? '<small>문자</small> ' : ev.type === 'mutter' ? '<small>혼잣말</small> ' : ''}${esc(ev.line)}</p>` : ''}${acts ? `<p class="a">${acts}</p>` : ''}${note('memo')}${note('past')}${note('hint')}${ev.thought ? `<p class="th">${esc(ev.thought)}</p>` : ''}</div></li>`;
     }
   }
   $('log').insertAdjacentHTML('beforeend', html);
@@ -97,7 +103,7 @@ export function drawTalk(all, how) {
   }).join('') + '</ol>';
   if (how === 'older') box.scrollTop = box.scrollHeight - was; else if (stick) toEnd(box);
 }
-/** 말과 속마음을 글로 쭉 보여 준다. 글을 골라 놓은 동안에는 다시 그리지 않는다. rows: [일째, 시각, 누구, 말, 0 말·1 문자·2 혼잣말, 속마음] */
+/** 말과 속마음을 글로 쭉 보여 준다. 글을 골라 놓은 동안에는 다시 그리지 않는다. rows: [일째, 시각, 누구, 말, 0 말·1 문자·2 혼잣말, 속마음, 행동, 밖의 일, 떠오른 장면, 문득] */
 let lines = 400;
 export function drawLog(rows, how) {
   const box = $('text'), pre = $('plain'), stick = how === 'open' || (!how && atEnd(box)), was = box.scrollHeight - box.scrollTop; if (how === 'open') lines = 400; if (how === 'older') lines += 600;
@@ -105,18 +111,21 @@ export function drawLog(rows, how) {
   $('oldlog').hidden = rows.length <= lines; pre.textContent = rows.length ? logText(rows.slice(-lines)) : '아직 기록이 없어요.';
   if (how === 'older') box.scrollTop = box.scrollHeight - was; else if (stick) toEnd(box);
 }
-/** 말과 속마음을 글로 옮긴다 */
+/** 말과 행동, 속마음을 글로 옮긴다 */
 export function logText(rows) {
   let day = 0;
-  return rows.map(([d, t, who, text, kind, thought]) => {
+  return rows.map(([d, t, who, text, kind, thought, act, memo, past, hint]) => {
     const top = d === day ? '' : `${day ? '\n' : ''}── ${d}일째 ${dayName(t)} ──\n`; day = d;
-    return `${top}\n${clock(t)} ${NAME[who]}${text ? `${kind === 1 ? ' (문자)' : kind === 2 ? ' (혼잣말)' : ''}: ${text}` : ''}${thought ? `\n   속마음: ${thought}` : ''}`;
+    if (who === 'sys') return `${top}\n${clock(t)} ${act}`;
+    return `${top}\n${clock(t)} ${NAME[who]}${text ? `${kind === 1 ? ' (문자)' : kind === 2 ? ' (혼잣말)' : ''}: ${text}` : ''}${[['행동', act], ['오늘 밖에서', memo], ['떠오른 장면', past], ['문득', hint], ['속마음', thought]].map(([k, v]) => (v ? `\n   ${k}: ${v}` : '')).join('')}`;
   }).join('\n') + '\n';
 }
 
 // ── 일기 ──
-export function drawDiary(mem) {
-  $('diary').innerHTML = mem.length ? [...mem].reverse().map(m => `<section class="dy"><h3>${m.day}일째</h3><div class="di"><p class="zen"><b>${ICON.zen} 젠이츠의 일기</b>${m.zen ? esc(m.zen) : '아직 쓰지 않았어요.'}</p><p class="kai"><b>${ICON.kai} 카이가쿠의 일기</b>${m.kai ? esc(m.kai) : '아직 쓰지 않았어요.'}</p></div><h4>그날 있었던 일</h4><ul>${m.facts.map(f => `<li>${esc(f)}</li>`).join('')}</ul></section>`).join('') : '<p class="blank">하루가 끝나면 두 사람이 같은 날을<br>어떻게 다르게 적었는지 여기에 쌓여요.</p>';
+export function drawDiary(mem, mind) {
+  const now = ['zen', 'kai'].filter(id => mind?.[id]?.self || mind?.[id]?.view).map(id => `<div class="${id}"><b>${ICON[id]} ${NAME[id]}</b>${[['요즘의 나', mind[id].self], [`${NAME[id === 'zen' ? 'kai' : 'zen']}를 보는 눈`, mind[id].view]].map(([k, v]) => (v ? `<h4>${k}</h4><p>${esc(v)}</p>` : '')).join('')}</div>`).join('');
+  const entry = (m, id) => `<div class="${id}"><b>${ICON[id]} ${NAME[id]}의 일기</b><p>${m[id] ? esc(m[id]) : '아직 쓰지 않았어요.'}</p>${m[id + 'Event'] ? `<h4>기억에 남은 일</h4><p>${esc(m[id + 'Event'])}</p>` : ''}</div>`;
+  $('diary').innerHTML = (now ? `<section class="dy"><h3>지금 두 사람의 마음</h3><div class="di">${now}</div></section>` : '') + (mem.length ? [...mem].reverse().map(m => `<section class="dy"><h3>${m.day}일째</h3><div class="di">${entry(m, 'zen')}${entry(m, 'kai')}</div><h4>그날 있었던 일</h4><ul>${m.facts.map(f => `<li>${esc(f)}</li>`).join('')}</ul></section>`).join('') : '<p class="blank">하루가 끝나면 두 사람이 같은 날을<br>어떻게 다르게 적었는지 여기에 쌓여요.</p>');
 }
 
 // ── 연결 상태와 기록 ──
@@ -139,7 +148,7 @@ export function setTab(t) {
   tab = t; document.body.dataset.tab = t;
   for (const b of $('tabs').children) b.setAttribute('aria-selected', b.dataset.t === t);
   for (const id of ['now', 'talk', 'text', 'diary', 'more']) $(id).hidden = id !== t;
-  $('down').hidden = true; onTab(t); if (t === 'now') toEnd($('now'));
+  $('down').hidden = true; onTab(t); if (t === 'now') { fit(); toEnd($('now')); }
 }
 $('tabs').onclick = e => { const b = e.target.closest('[data-t]'); if (b) setTab(b.dataset.t); };
 $('help').onclick = () => $('hdlg').showModal();

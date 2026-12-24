@@ -2,7 +2,7 @@
 // 결과(state.json, live.json, talk.json)는 live 브랜치에 저장되고, 사이트는 있는 그대로 바로 보여 준다.
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { World } from '../engine.js';
+import { logRow, World } from '../engine.js';
 import { closeDay, decide } from '../agent.js';
 
 // AI 갈아 끼우기: LLM_PROVIDER(연결 파일 이름), LLM_MODELS(쉼표로 구분한 모델 순서), LLM_SAFETY(안전 필터 설정 JSON). 비워 두면 Gemini 기본값
@@ -35,7 +35,8 @@ fs.mkdirSync(DIR, { recursive: true });
 if (!KEY) { say('GEMINI_API_KEY가 아직 없습니다. 저장소 설정의 Secrets에 넣으면 다음 실행부터 시작합니다.'); process.exit(0); }
 const old = read('state', null), keep = old?.world === WORLD;
 const st = keep ? old : { world: WORLD, S: World.fresh().S, at: 0, t: 0 }; // at: 마지막 장면의 실제 시각, t: 그 장면의 이야기 속 시각
-const live = keep ? read('live', null) : { v: 2, f: [], mem: [], calls: [] }, talk = keep ? read('talk', []) : [], log = keep ? read('log', []) : []; // log: 말과 속마음을 처음부터 모두 남긴 기록
+const live = keep ? read('live', null) : { v: 2, f: [], mem: [], calls: [] }, talk = keep ? read('talk', []) : [], log = keep ? read('log', []) : []; // log: 말과 행동, 속마음을 처음부터 모두 남긴 기록
+if (log[0]?.length === 7 && st.S.log[0].n === 1) log.length = 0; // 행동이 빠져 있던 옛 기록은 처음부터 다시 옮긴다
 const W = new World(st.S), began = Date.now(); let turns = 0, error = null;
 if (st.at > began) { for (const x of [...live.f, ...talk]) x[0] = Math.min(x[0], began); for (const m of live.mem) m.at = Math.min(m.at, began); st.at = began; } // 앞서 가 있던 이야기는 지금 다 보여 준다
 if (st.at) st.at = Math.max(st.at, WATCH ? began : began - 12 * 60 * MIN); // 반나절 넘게 못 깨어났으면 그 앞은 건너뛴다
@@ -43,10 +44,11 @@ if (st.at) st.at = Math.max(st.at, WATCH ? began : began - 12 * 60 * MIN); // �
 const due = () => (st.turn || st.close || !st.t ? 0 : st.at + pace(Math.min(W.S.ag.zen.wake, W.S.ag.kai.wake, W.due()[0]) - st.t, st.how));
 let saved = Date.now();
 function flush(end) {
-  for (const m of live.mem) Object.assign(m, (({ facts, zen, kai }) => ({ facts, zen, kai }))(W.S.mem.find(x => x.day === m.day) ?? m));
+  for (const m of live.mem) Object.assign(m, (({ facts, zen, kai, zenEvent, kaiEvent }) => ({ facts, zen, kai, zenEvent, kaiEvent }))(W.S.mem.find(x => x.day === m.day) ?? m));
   live.f = live.f.filter(f => f[0] > Date.now() - 14 * 60 * MIN).slice(-900); live.mem = live.mem.slice(-90); live.calls = live.calls.slice(-80); live.updated = Date.now(); live.rest = error === 'daily' && llm.resetAt ? llm.resetAt() : error ? Date.now() + 10 * MIN : 0; live.why = error; delete live.until; delete live.next; // 막혔으면 10분 뒤에나 다시 깨우게 한다
+  live.mind = Object.fromEntries(['zen', 'kai'].map(id => [id, { self: W.S.self?.[id], view: W.S.view[id] }]));
   st.S = W.S; st.rest = Object.fromEntries(Object.entries(llm.rest ?? {}).filter(([, t]) => t > Date.now() + 5 * MIN)); write('state', st); write('live', live); write('talk', talk.slice(-6000));
-  if (end) { const from = log.at(-1)?.[0] ?? 0; for (const e of W.S.log) if (e.n > from && (e.line || e.thought)) log.push([e.n, e.day, e.t, e.who, e.line ?? null, e.type === 'message' ? 1 : e.type === 'mutter' ? 2 : 0, e.thought ?? null]); write('log', log.slice(-12000)); }
+  if (end) { const from = log.at(-1)?.[0] ?? 0; for (const e of W.S.log) { const row = e.n > from && logRow(e); if (row) log.push(row); } write('log', log.slice(-12000)); }
   if (process.env.SAVE) execFileSync('bash', ['live/save.sh'], { stdio: 'inherit' }); saved = Date.now();
 }
 W.onEvent = ev => {
