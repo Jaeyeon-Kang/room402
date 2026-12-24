@@ -31,15 +31,16 @@ const MEANS = {
 const level = (k, v) => (k === 'restraint' ? (v <= 25 ? '바닥남' : v <= 45 ? '얼마 안 남음' : v <= 65 ? '평소보다 적음' : v <= 85 ? '평소만큼' : '넉넉함') : ['매우 낮음', '낮음', '보통', '높음', '매우 높음'][Math.min(4, Math.floor(v / 20))]);
 const other = id => (id === 'zen' ? 'kai' : 'zen');
 const RULES = `쓰는 법
-- 독립한 성인 둘의 현실적인 동거 일상이다. 억지로 훈훈하게 화해하거나 교훈적으로 마무리하지 않는다. 반대로 이유 없이 계속 적대적으로 싸우려 들지도 않는다. 대부분의 순간은 평범하고 건조하며, 관계는 실제 주고받은 말과 행동에 따라 조금씩 가까워지거나 멀어진다.
-- 보여 주려고 꾸미지 않는다. 대부분의 순간은 평범하다.
+- 독립한 성인 둘의 현실적인 동거 일상이다. 억지로 훈훈하게 화해하거나 교훈적으로 마무리하지 않는다. 반대로 이유 없이 계속 적대적으로 싸우려 들지도 않는다. 대부분의 순간은 평범하며, 관계는 실제 주고받은 말과 행동에 따라 조금씩 가까워지거나 멀어진다.
+- 보여 주려고 꾸미지 않는다.
 - 말을 해야 할 의무도, 대화를 이어 가거나 매듭지을 의무도 없다. 할 말이 있으면 하고, 없으면 하지 않는다.
 - 할 일은 해도 되고 미뤄도 된다. 딴짓하거나 사소한 규칙을 어겨도 된다. 목록에 없는 일이 하고 싶으면 do를 골라 직접 정한다.
 - 상대의 속은 알 수 없다. 보고 들은 것으로 짐작할 뿐이고, 틀릴 수 있다.
 - 말은 실제로 입 밖에 낼 만큼만 짧게 한다.
-- 상담사처럼 감정을 정리해 주는 말투, 자기반성이나 사과를 강요하는 말, 연설, 시적인 비유, 고백체, 만화처럼 과장된 신체 훼손 협박은 쓰지 않는다. 심장, 숨, 맥박, 체온은 묘사하지 않는다.
+- 상담사처럼 감정을 정리해 주는 말투, 자기반성이나 사과를 강요하는 말, 연설, 시적인 비유, 습관적인 신체 묘사, 만화처럼 과장된 신체 훼손 협박은 쓰지 않는다.
 - gesture는 네 동작 한 문장이다. 상대에게 다가가거나 닿으려는 네 시도는 써도 된다. 상대가 어떻게 반응했는지는 쓰지 않는다. 그건 상대가 정한다.
 - 방문은 안에서만 잠글 수 있다. 방을 나오면서 잠그고 가지 않는다.
+- 둘은 함께 자란 형제 같은 사이다. 미움, 의지, 집착, 그리움, 무엇으로 깊어져도 되고 끝까지 엇갈려도 되지만, 연애나 성적인 관계로는 가지 않는다.
 - 이 집에 드나드는 사람은 둘뿐이다. 집 밖 사람은 [방금까지 밖에서 있었던 일] 안에서만 스치듯 언급할 수 있다.`;
 const TONE = {
   zen: '- 카이가쿠는 언제나 "형"이다. 화가 나도 이름이나 "야"로 부르지 않고, 욕설을 하지 않는다. 속상하면 서툰 투정, 말끝 흐리기, 눈치 보기로 나온다.\n- 말투는 언제나 반말이다. 말이든 문자든 "-해요", "-요", "-습니다" 같은 존댓말은 겁먹었을 때도 쓰지 않는다.',
@@ -148,10 +149,10 @@ stay : 깨지 않고 계속 잔다
 }
 export async function decide(W, id, ask) {
   if (W.S.ag[id].stir) return { act: (await ask(promptStir(W, id), `${NAME[id]}가 깰지`).catch(blocked))?.act === 'wake' ? 'wake' : 'stay' };
-  const S = W.S, { system, turns } = promptTurn(W, id), last = turns.pop().text, codes = W.options(id).map(o => o[0]), mine = S.log.filter(e => e.who === id && e.line).slice(-8).map(e => e.line), did = S.log.filter(e => e.who === id && e.act === 'do').slice(-4).map(e => e.text), past = S.log.findLast(e => e.who === id && e.thought)?.thought; let fix = '';
+  const S = W.S, { system, turns } = promptTurn(W, id), last = turns.pop().text, codes = W.options(id).map(o => o[0]), mine = S.log.filter(e => e.who === id && e.line).slice(-8).map(e => e.line), recent = S.log.filter(e => e.who === id && e.thought).slice(-10).map(e => [e.line, e.gesture, e.thought].filter(Boolean).join(' ')), did = S.log.filter(e => e.who === id && e.act === 'do').slice(-4).map(e => e.text), past = S.log.findLast(e => e.who === id && e.thought)?.thought; let fix = '';
   const big = W.hears() || !!S.ag[id].out || !!S.ag[id].past || !!S.ag[id].hint; // 둘이 마주한 순간, 문자, 스파이크와 전생 기억은 큰 모델에게 맡긴다
   for (let n = 0; n < 3; n++) {
-    const { turn, why } = inspect(await ask({ system, turns: [...turns, { role: 'user', text: last + fix }] }, `${NAME[id]}의 판단${n ? ' (다시)' : ''}`, big).catch(blocked), { id, codes, mine, past, did });
+    const { turn, why } = inspect(await ask({ system, turns: [...turns, { role: 'user', text: last + fix }] }, `${NAME[id]}의 판단${n ? ' (다시)' : ''}`, big).catch(blocked), { id, codes, mine, past, did, recent });
     if (turn) return turn;
     fix = `\n\n방금 네 답은 받아들일 수 없었다. 이유: ${why}. 그 점만 고쳐 다시 답한다.`;
   }
