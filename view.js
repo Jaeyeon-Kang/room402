@@ -124,10 +124,10 @@ export function logText(rows, mem = []) {
 }
 
 // ── 일기 ──
-export function drawDiary(mem, mind) {
+export function drawDiary(mem, mind, traces = []) {
   const now = ['zen', 'kai'].filter(id => mind?.[id]?.self || mind?.[id]?.view).map(id => `<div class="${id}"><b>${ICON[id]} ${NAME[id]}</b>${[['요즘의 나', mind[id].self], [`${NAME[id === 'zen' ? 'kai' : 'zen']}를 보는 눈`, mind[id].view], ['마음먹은 것', mind[id].goal?.join('\n')]].map(([k, v]) => (v ? `<h4>${k}</h4><p>${esc(v).replace(/\n/g, '<br>')}</p>` : '')).join('')}</div>`).join('');
   const entry = (m, id) => `<div class="${id}"><b>${ICON[id]} ${NAME[id]}의 일기</b><p>${m[id] ? esc(m[id]) : '아직 쓰지 않았어요.'}</p>${m[id + 'Event'] ? `<h4>기억에 남은 일</h4><p>${esc(m[id + 'Event'])}</p>` : ''}${m[id + 'Past'] ? `<h4>마음먹었던 일은</h4><p>${esc(m[id + 'Past'])}</p>` : ''}</div>`;
-  $('diary').innerHTML = (now ? `<section class="dy"><h3>지금 두 사람의 마음</h3><div class="di">${now}</div></section>` : '') + (mem.length ? [...mem].reverse().map(m => `<section class="dy"><h3>${m.day}일째</h3><div class="di">${entry(m, 'zen')}${entry(m, 'kai')}</div><h4>그날 있었던 일</h4><ul>${m.facts.map(f => `<li>${esc(f)}</li>`).join('')}</ul></section>`).join('') : '<p class="blank">하루가 끝나면 두 사람이 같은 날을<br>어떻게 다르게 적었는지 여기에 쌓여요.</p>');
+  $('diary').innerHTML = (now ? `<section class="dy"><h3>지금 두 사람의 마음</h3><div class="di">${now}</div>${traces.length ? `<h4>집에 남아 있는 것</h4><ul>${traces.map(([r, t]) => `<li>${ROOM[r][0]}: ${esc(t)}</li>`).join('')}</ul>` : ''}</section>` : '') + (mem.length ? [...mem].reverse().map(m => `<section class="dy"><h3>${m.day}일째</h3><div class="di">${entry(m, 'zen')}${entry(m, 'kai')}</div><h4>그날 있었던 일</h4><ul>${m.facts.map(f => `<li>${esc(f)}</li>`).join('')}</ul></section>`).join('') : '<p class="blank">하루가 끝나면 두 사람이 같은 날을<br>어떻게 다르게 적었는지 여기에 쌓여요.</p>');
 }
 
 // ── 연결 상태와 기록 ──

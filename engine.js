@@ -99,7 +99,7 @@ export const isWeekend = S => [0, 6].includes(weekday(S));
 
 export class World {
   constructor(S, R = Math.random) {
-    this.S = S; this.R = R; S.table ??= []; S.notices ??= []; S.goals ??= {}; // table: 식탁에 나와 있는 음식, notices: 때가 지나면 사라지는 집 공지, goals: 각자 마음먹은 것
+    this.S = S; this.R = R; S.table ??= []; S.notices ??= []; S.goals ??= {}; S.traces ??= []; // traces: 스스로 정한 행동이 방에 남긴 것(최근 다섯), table: 식탁에 나와 있는 음식, notices: 때가 지나면 사라지는 집 공지, goals: 각자 마음먹은 것
     for (const id of ['zen', 'kai']) if (Array.isArray(S.pastSeen[id])) S.pastSeen[id] = Object.fromEntries(S.pastSeen[id].map(i => [i, S.pastAt[id]])); // 예전 저장분은 번호만 적어 뒀다
   }
   static fresh(R = Math.random) {
@@ -247,6 +247,8 @@ export class World {
     if (a.loc === 'kitchen' && a.left !== S.day) for (const f of new Set(S.fridge)) add('leave:' + f, `식탁에 ${f} 하나 더 꺼내 두기`);
     if (near && (a.loc === b.loc || !S.door)) for (const f of new Set(S.fridge)) add('offer:' + f, `${f} 하나 건네기`);
     if (near && a.loc === 'living' && b.loc === 'living') add('sit', '거실 소파에 말없이 같이 앉아 있기');
+    for (const x of S.traces) if (x.room === a.loc) add('tidy:' + x.n, `남아 있는 것 치우기: ${x.text}`);
+    add('do', '여기 없는 행동을 직접 정한다');
     add('tv', S.tv ? 'TV 끄기' : 'TV 켜기', 'living');
     if (!a.washed) add('shower', '샤워', 'bath');
     for (const r of Object.keys(ROOM)) if (r !== a.loc && r !== 'out') add('go:' + r, `${r === id ? '내 방으로' : ROOM[r][1]} 간다`);
@@ -262,6 +264,8 @@ export class World {
   handed(id, x) { return x.to === id && this.S.t - x.t < 30 * MIN; }
   /** 음식을 먹고 네 시간은 배가 부르다. 마실 것은 셈하지 않는다. */
   full(id) { return this.S.log.some(e => e.who === id && e.act?.startsWith('eat:') && !DRINK.test(e.act) && this.S.t - e.t < 4 * HOUR); }
+  /** 둘 다 집에 갇혀 서로 신경 쓰이는 때: 폭우, 정전 뒤 세 시간, 쉬는 날 오후 */
+  cooped() { const S = this.S; return this.awakeHome().length === 2 && (S.weather === '폭우' || S.t - (S.env.blackout ?? -1e15) < 3 * HOUR || (isWeekend(S) && clockIn(S, 13, 19))); }
   canGoOut(id) { const o = this.S.ag[id].outings[0]; return !(o && o.leave - this.S.t < 90 * MIN); }
   /** turn: { act, line, gesture, thought, tag, mood, minutes, remember }. minutes는 본인이 정한 '다음에 고개를 들 때까지'의 시간이다. */
   resolve(id, turn) {
@@ -272,7 +276,7 @@ export class World {
       e.seen = ['zen', 'kai']; this.wakeUp(id); me.wake = S.t + 5e3; if (e.type === 'knock') S.door = { zen: S.ag.zen.loc, kai: S.ag.kai.loc }; return;
     }
     const [act, arg] = turn.act.split(':'), wait = (a, b) => clamp(Math.round(Number(turn.minutes) || 45), a, b) * MIN;
-    const alone = () => { if (me.tense > 0) { me.tense--; return wait(10, 20); } return turn.act === 'shower' ? wait(15, 20) : wait(30, 60); };
+    const alone = () => { if (me.tense > 0) { me.tense--; return wait(10, 20); } return turn.act === 'shower' ? wait(15, 20) : this.cooped() ? wait(15, 30) : wait(30, 60); };
     const note = turn.remember && !/단수|고지서/.test(turn.remember) && this.dated(turn.remember); // 집 공지는 따로 챙긴다
     if (note) { S.notes[id] = [...S.notes[id].filter(x => similar(x.text, note) < .38), { t: S.t, day: S.day, text: note }].slice(-60); }
     if (act === 'text' || me.out) {
@@ -299,7 +303,7 @@ export class World {
       if (goal !== me.loc && r.locked) { type = 'blocked'; text = `${ROOM[goal][0]} 문이 안에서 잠겨 있어 들어가지 못했다.`; noticed = this.awakeIn(goal).length > 0; }
       else if (goal !== me.loc && goal === 'bath' && ot.loc === 'bath') { type = 'blocked'; text = '욕실을 쓰는 중이라 들어가지 못했다.'; noticed = true; }
       else {
-        const done = this.perform(id, act, arg);
+        const done = this.perform(id, act, arg, turn.free);
         if (goal !== me.loc) { this.place(id, goal); moved = true; if (act === 'go') type = 'move'; const to = own ? '자기 방으로' : ROOM[goal][1]; text = done ? `${to} 가서 ${done}` : `${to} 갔다.`; } else text = done;
         if (act === 'lock' || act === 'shower') r.locked = true; if (act === 'unlock') r.locked = false;
       }
@@ -343,7 +347,7 @@ export class World {
     return text;
   }
   /** 물건의 상태를 바꾸고 결과 문장을 돌려준다 */
-  perform(id, act, arg) {
+  perform(id, act, arg, free) {
     const S = this.S, me = S.ag[id];
     if (act === 'laundry') S.washer = S.t + 45 * MIN;
     if (CHORE[act]) { this.dropChore(act); return CHORE[act][2]; }
@@ -357,6 +361,11 @@ export class World {
       takeOut(arg); S.table.push({ what: arg, t: S.t, to: act === 'offer' ? other(id) : undefined }); if (act === 'leave') me.left = S.day;
       return act === 'offer' ? `${arg} 하나를 건넸다.` : `식탁에 ${arg} 하나를 꺼내 두었다.`;
     }
+    if (act === 'do') { // 본인이 직접 정한 행동. 눈에 보이게 남는 것이 있으면 그 방에 온 사람이 본다
+      if (free.leaves) S.traces = [...S.traces, { n: S.seq + 1, room: me.loc, text: free.leaves, t: S.t }].slice(-5);
+      return free.what.replace(/[.\s]*$/, '.') + (free.leaves ? ` 남은 것: ${free.leaves}.` : '');
+    }
+    if (act === 'tidy') { const x = S.traces.find(x => x.n === +arg); S.traces = S.traces.filter(y => y !== x); return `남아 있던 것을 치웠다: ${x.text}.`; }
     if (act === 'sit') return '거실 소파에 같이 앉아 있었다.';
     if (IDLE[act]) return IDLE[act][1];
     if (act === 'tv') { S.tv = !S.tv; return `TV를 ${S.tv ? '켰다' : '껐다'}.`; }
@@ -468,7 +477,7 @@ export function facts(S, day, viewer) {
   for (const id of ['zen', 'kai']) { const c = [...new Set(S.log.filter(e => e.day === day && e.who === id && CHORE[e.act] && e.type !== 'blocked').map(e => CHORE[e.act][0]))]; if (c.length) out.push(`${NAME[id]}가 한 집안일: ${c.join(', ')}.`); }
   out.push(said ? `둘이 주고받은 말은 ${said}마디.` : '둘이 나눈 말은 없었다.'); if (texts) out.push(`문자 ${texts}통.`);
   for (const id of ['zen', 'kai']) { const b = L.findLast(e => e.who === id && e.type === 'return'); if (b) out.push(`${NAME[id]}는 ${hhmm(b.t)}에 들어왔다.`); }
-  for (const e of L) if (/^(leave|offer|sit|eat:식탁)/.test(e.act) && e.type !== 'blocked') out.push(`${NAME[e.who]}: ${e.text}`);
+  for (const e of L.filter(e => /^(leave|offer|sit|do|tidy|eat:식탁)/.test(e.act) && e.type !== 'blocked').slice(-8)) out.push(`${NAME[e.who]}: ${e.text}`);
   const shut = L.find(e => e.type === 'blocked' && /잠겨/.test(e.text)); if (shut) out.push(`${NAME[shut.who]}가 잠긴 문 앞에서 돌아섰다.`);
   for (const e of L.filter(e => e.type === 'env').slice(0, 3)) out.push(e.text);
   return out;

@@ -40,7 +40,7 @@ async function copy(b, text) { const was = b.textContent; try { await navigator.
 function show(t, how) {
   if (t === 'talk') drawTalk(talk.map(x => x.slice(1)), how);
   if (t === 'text') { drawLog(rows(), data?.mem, how); if (holed()) loadLog().then(() => drawLog(rows(), data?.mem, how)); }
-  if (t === 'diary') drawDiary((data?.mem ?? []).filter(m => m.at <= Date.now()), data?.mind);
+  if (t === 'diary') drawDiary((data?.mem ?? []).filter(m => m.at <= Date.now()), data?.mind, data?.traces);
   if (t === 'more') drawCalls(data?.calls ?? [], data ? `마지막으로 진행된 때: ${ago(Date.now() - data.updated) || '방금'}${data.spend ? `<br>오늘 쓴 돈: 약 ${data.spend.usd.toFixed(2)}달러 (하루에 ${data.spend.cap}달러까지)<br>지금까지 쓴 돈: 약 ${data.spend.all.toFixed(2)}달러` : ''}` : '');
 }
 let polled = 0;

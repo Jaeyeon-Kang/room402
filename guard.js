@@ -20,12 +20,26 @@ const HARSH = {
     /(?:(?<![필중])요|죠|[습입합됩갑옵줍]니다)(?=\s*(?:[.,?!~…]|$))/, '너는 형에게 언제나 반말을 쓴다. 존댓말을 반말로 바꾼다'],
   kai: [/감히|짓밟/, '만화 악역 같은 말투다. 건조하게 한다', /미친년|썅년|저년|년아/, '상대는 남자다. 그 욕은 맞지 않는다'],
 };
-export function inspect(raw, { id, codes, mine = [], past = '' }) {
+// 스스로 정한 행동(do)에서 받지 않는 것: 몸을 다치게 하는 일, 성적인 일, 상대의 몸에 하는 일, 집 밖의 일
+const FREE = [
+  [/자해|손목을|목을\s*(조|졸|매)|(칼|가위|유리).{0,12}(긋|그었|그어|찌르|찔|베었|벴)|뛰어내|목숨|죽으려/, '몸을 다치게 하는 일은 고를 수 없다. 다른 일을 한다'],
+  [/자위|성기|알몸|야동|키스|입을\s*맞|애무|성적(?!표)/, '성적인 일은 고를 수 없다. 다른 일을 한다'],
+  [/(형|젠이츠|카이가쿠)(을|를|의|에게|한테)?\s.{0,14}(안았|끌어안|만졌|쓰다듬|잡았|붙잡|때렸|밀쳤|올라탔|묶었|덮쳤)/, '상대의 몸에 하는 일은 혼자 정할 수 없다. 다가가는 동작까지만 gesture에 쓴다'],
+  [/밖으로 나|밖에 나|편의점|마트에|병원|옆집|옥상|주차장/, '지금 있는 자리에서 할 수 있는 일이 아니다'],
+];
+export function inspect(raw, { id, codes, mine = [], past = '', did = [] }) {
   if (!raw || typeof raw !== 'object') return { why: 'JSON 객체가 아니다' };
   const t = {
     act: text(raw.act, 30), line: text(raw.dialogue, 300), gesture: text(raw.gesture, 120)?.replace(/^\((.*)\)$/, '$1') || null, thought: text(raw.thought, 300), remember: text(raw.remember, 160),
     minutes: Number(raw.minutes), mood: raw.mood && typeof raw.mood === 'object' ? raw.mood : {},
   };
+  if (t.act === 'do') {
+    const f = typeof raw.do === 'string' ? { what: raw.do } : raw.do ?? {}; t.free = { what: text(f.what, 100), leaves: text(f.leaves, 60)?.replace(/[.\s]*$/, '') || null };
+    if (!t.free.what) return { why: 'do를 골랐으면 do의 what에 무엇을 했는지 써야 한다' };
+    const all = `${t.free.what} ${t.free.leaves ?? ''}`, no = FREE.find(([re]) => re.test(all)); if (no) return { why: no[1] };
+    if (banned(all) || PUPPET.test(all)) return { why: 'do에 과장된 신체 묘사나 상대의 반응이 들어 있다. 네가 한 일만 쓴다' };
+    if (did.some(p => similar(p, all) >= .55)) return { why: '얼마 전에 한 일과 거의 같다. 다른 일을 하거나 목록에서 고른다' };
+  }
   if (!codes.includes(t.act)) return { why: `act "${t.act}"는 지금 할 수 있는 일의 코드가 아니다` };
   if (!t.thought) return { why: 'thought가 비어 있다' };
   if (['say', 'text'].includes(t.act) && !t.line) return { why: '말하거나 문자를 보내려면 dialogue가 있어야 한다. 말하지 않으려면 quiet를 고른다' };
