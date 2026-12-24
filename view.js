@@ -105,26 +105,28 @@ export function drawTalk(all, how) {
 }
 /** 말과 속마음을 글로 쭉 보여 준다. 글을 골라 놓은 동안에는 다시 그리지 않는다. rows: [일째, 시각, 누구, 말, 0 말·1 문자·2 혼잣말, 속마음, 행동, 밖의 일, 떠오른 장면, 문득] */
 let lines = 400;
-export function drawLog(rows, how) {
+export function drawLog(rows, mem, how) {
   const box = $('text'), pre = $('plain'), stick = how === 'open' || (!how && atEnd(box)), was = box.scrollHeight - box.scrollTop; if (how === 'open') lines = 400; if (how === 'older') lines += 600;
   if (!how && String(getSelection()) && box.contains(getSelection().anchorNode)) return;
-  $('oldlog').hidden = rows.length <= lines; pre.textContent = rows.length ? logText(rows.slice(-lines)) : '아직 기록이 없어요.';
+  $('oldlog').hidden = rows.length <= lines; pre.textContent = rows.length ? logText(rows.slice(-lines), mem) : '아직 기록이 없어요.';
   if (how === 'older') box.scrollTop = box.scrollHeight - was; else if (stick) toEnd(box);
 }
 /** 말과 행동, 속마음을 글로 옮긴다 */
-export function logText(rows) {
+export function logText(rows, mem = []) {
   let day = 0;
+  /** 하루가 끝난 자리에 그날의 일기와 다짐, 수치를 붙인다 */
+  const close = n => { const m = mem.find(x => x.day === n); return !m ? '' : `\n── ${n}일째를 돌아보며 ──\n` + ['zen', 'kai'].map(id => `\n${NAME[id]}의 일기: ${m[id] ?? '(없음)'}${[['마음먹었던 일은', m[id + 'Past']], ...(m[id + 'Goal'] ?? []).map(g => ['마음먹은 것', g]), ['수치', m.st && Object.entries(STAT).filter(([, s]) => s[0] === id).map(([k, s]) => `${s[1]} ${m.st[k]}`).join(', ')]].map(([k, v]) => (v ? `\n   ${k}: ${v}` : '')).join('')}`).join('\n') + '\n'; };
   return rows.map(([d, t, who, text, kind, thought, act, memo, past, hint]) => {
-    const top = d === day ? '' : `${day ? '\n' : ''}── ${d}일째 ${dayName(t)} ──\n`; day = d;
+    const top = d === day ? '' : `${day ? close(day) + '\n' : ''}── ${d}일째 ${dayName(t)} ──\n`; day = d;
     if (who === 'sys') return `${top}\n${clock(t)} ${act}`;
     return `${top}\n${clock(t)} ${NAME[who]}${text ? `${kind === 1 ? ' (문자)' : kind === 2 ? ' (혼잣말)' : ''}: ${text}` : ''}${[['행동', act], ['오늘 밖에서', memo], ['떠오른 장면', past], ['문득', hint], ['속마음', thought]].map(([k, v]) => (v ? `\n   ${k}: ${v}` : '')).join('')}`;
-  }).join('\n') + '\n';
+  }).join('\n') + '\n' + close(day);
 }
 
 // ── 일기 ──
 export function drawDiary(mem, mind) {
-  const now = ['zen', 'kai'].filter(id => mind?.[id]?.self || mind?.[id]?.view).map(id => `<div class="${id}"><b>${ICON[id]} ${NAME[id]}</b>${[['요즘의 나', mind[id].self], [`${NAME[id === 'zen' ? 'kai' : 'zen']}를 보는 눈`, mind[id].view]].map(([k, v]) => (v ? `<h4>${k}</h4><p>${esc(v)}</p>` : '')).join('')}</div>`).join('');
-  const entry = (m, id) => `<div class="${id}"><b>${ICON[id]} ${NAME[id]}의 일기</b><p>${m[id] ? esc(m[id]) : '아직 쓰지 않았어요.'}</p>${m[id + 'Event'] ? `<h4>기억에 남은 일</h4><p>${esc(m[id + 'Event'])}</p>` : ''}</div>`;
+  const now = ['zen', 'kai'].filter(id => mind?.[id]?.self || mind?.[id]?.view).map(id => `<div class="${id}"><b>${ICON[id]} ${NAME[id]}</b>${[['요즘의 나', mind[id].self], [`${NAME[id === 'zen' ? 'kai' : 'zen']}를 보는 눈`, mind[id].view], ['마음먹은 것', mind[id].goal?.join('\n')]].map(([k, v]) => (v ? `<h4>${k}</h4><p>${esc(v).replace(/\n/g, '<br>')}</p>` : '')).join('')}</div>`).join('');
+  const entry = (m, id) => `<div class="${id}"><b>${ICON[id]} ${NAME[id]}의 일기</b><p>${m[id] ? esc(m[id]) : '아직 쓰지 않았어요.'}</p>${m[id + 'Event'] ? `<h4>기억에 남은 일</h4><p>${esc(m[id + 'Event'])}</p>` : ''}${m[id + 'Past'] ? `<h4>마음먹었던 일은</h4><p>${esc(m[id + 'Past'])}</p>` : ''}</div>`;
   $('diary').innerHTML = (now ? `<section class="dy"><h3>지금 두 사람의 마음</h3><div class="di">${now}</div></section>` : '') + (mem.length ? [...mem].reverse().map(m => `<section class="dy"><h3>${m.day}일째</h3><div class="di">${entry(m, 'zen')}${entry(m, 'kai')}</div><h4>그날 있었던 일</h4><ul>${m.facts.map(f => `<li>${esc(f)}</li>`).join('')}</ul></section>`).join('') : '<p class="blank">하루가 끝나면 두 사람이 같은 날을<br>어떻게 다르게 적었는지 여기에 쌓여요.</p>');
 }
 

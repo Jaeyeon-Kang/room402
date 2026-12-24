@@ -81,7 +81,7 @@ function stream(S, id, n = 24) {
 }
 /** 그 사람에게 건네는 전부. system은 그가 누구이고 무엇을 기억하는지, turns는 지금까지 살아온 흐름과 지금 이 순간이다. */
 export function promptTurn(W, id) {
-  const S = W.S, me = S.ag[id], ot = S.ag[other(id)], o = NAME[other(id)], next = me.outings[0], recent = known(S, id).slice(-24), since = recent[0]?.t ?? S.t, { days, notes } = remembered(S, id, perceived(S, id, 4).join(' ') + S.chores.join(' '), since);
+  const S = W.S, me = S.ag[id], ot = S.ag[other(id)], o = NAME[other(id)], goal = S.goals[id], next = me.outings[0], recent = known(S, id).slice(-24), since = recent[0]?.t ?? S.t, { days, notes } = remembered(S, id, perceived(S, id, 4).join(' ') + S.chores.join(' '), since);
   const earlier = known(S, id).filter(e => e.day === S.day && e.t < since && e.line && (e.heard || e.type === 'message')).slice(-20).map(e => `${hhmm(e.t)} ${e.who === id ? '나' : o}: "${e.line}"`);
   const here = [];
   if (me.out) here.push(`나는 ${me.out.work ? '회사에' : '밖에'} 있다. 잠깐 휴대폰을 봤다.`);
@@ -113,6 +113,7 @@ export function promptTurn(W, id) {
   turns.push({ role: 'user', text: [
     world.join('\n'),
     block('네 상태', Object.entries(me.stats).map(([k, v]) => `- ${SCALE[k]}: ${level(k, v)} (${MEANS[k]})`)),
+    block('마음먹은 것. 꼭 지킬 의무는 없다. 기분이나 상황에 따라 미루거나 그만둬도 된다', [goal?.next && `- ${goal.next.text}`, goal?.hold && `- ${S.day - goal.hold.day + 1}일째 품고 있는 것: ${goal.hold.text}`].filter(Boolean)),
     block('집 공지', S.notices.filter(x => x.until > S.t && x.known.includes(id)).map(x => `- ${x.text}`)),
     block('할 일', [...me.tasks.filter(t => t.left).map(t => `- ${t.title} (남은 분량 ${t.left})`), next && !me.out && `- 늦어도 ${hhmm(next.leave)}에는 출근해야 한다`, S.chores.length && `- 밀린 집안일: ${W.choreNames().join(', ')}`].filter(Boolean)),
     me.memo && (me.out || S.t - me.memoAt <= 2 * HOUR) && `[방금까지 밖에서 있었던 일. ${o}는 모른다]\n${me.memo}`,
@@ -155,7 +156,7 @@ export async function decide(W, id, ask) {
 }
 /** 하루가 끝나면 각자 그날을 돌아본다. 일기와 함께 상대를 보는 눈이 스스로 바뀐다(Reflection). */
 export async function reflect(W, id, day, fact, ask) {
-  const S = W.S, o = NAME[other(id)];
+  const S = W.S, o = NAME[other(id)], old = S.goals[id], wd = weekday(S);
   const seen = perceived({ ...S, log: S.log.filter(e => e.day === day) }, id, 60);
   const r = await ask(`${WHO[id]}
 ${S.self?.[id] ? `\n[어제까지의 나]\n${S.self[id]}\n` : ''}${S.view[id] ? `\n[지금까지 네가 ${o}를 보던 눈]\n${S.view[id]}\n` : ''}
@@ -164,17 +165,25 @@ ${seen.join('\n') || '별일이 없었다.'}
 
 [오늘의 객관적 사실]
 ${fact.join('\n')}
+${old?.next || old?.hold ? `\n[지난번에 마음먹은 것]\n${[old.next && `- 오늘 해 보려던 것: ${old.next.text}`, old.hold && `- ${old.hold.day}일째부터 품고 있는 것: ${old.hold.text}`].filter(Boolean).join('\n')}\n` : ''}
+자기 전에 오늘을 돌아본다. 오늘은 ${WD[(wd + 6) % 7]}요일이고, 내일은 ${WD[wd]}요일로 ${isWeekend(S) ? '쉬는 날' : '출근하는 날'}이다. JSON 객체 하나로만 답한다.
+{"event": 오늘 실제로 있었던 일 가운데 나중에도 기억에 남을 핵심 1~2문장. 네가 보고 들은 사실만, 해석 없이 쓴다. 평범한 하루였으면 null, "diary": 오늘 일기 1~2문장. 네 입장에서 쓴다. 잘못 짐작해도 된다, "self": 요즘의 나. 요즘 내 마음 상태와 태도를 일인칭 1~2문장으로 쓴다. 계획은 여기 말고 goal에 쓴다. 어제의 나에서 이어지되 오늘의 객관적 사실에 근거한 변화만 적는다. 한쪽 감정으로만 쏠리지 않게, 원래의 성격에서 벗어나지 않게 쓴다, "view": 네가 ${o}를 보는 눈 2~3문장. 오늘의 객관적 사실에 근거한 변화만 반영한다. 달라진 게 없으면 거의 그대로 둔다, "change": {} (오늘 하루를 통틀어 달라진 만큼. 적을 수 있는 것: ${caps(id, true)}. 지금은 ${SLOW.filter(k => STAT[k][0] === id).map(k => `${SCALE[k]} ${level(k, S.ag[id].stats[k])}`).join(', ')}이다. 위에 쓴 view와 앞뒤가 맞아야 한다. 오를 수도 내릴 수도 있고, 평범한 하루였으면 0이나 1 정도다. 끝 값은 오래 기억날 날에만 쓴다), "goal": {"past": 지난번에 마음먹은 것이 어떻게 됐는지 한 문장. 없었으면 null, "next": 내일 해 보려는 구체적인 일 하나. 별생각 없으면 null, "hold": 며칠 품고 갈 바람이나 속셈 하나. 이어 가면 같은 문장을 그대로 쓰고, 이뤘거나 그만뒀거나 사흘이 지났으면 새로 정하거나 null}}
 
-자기 전에 오늘을 돌아본다. JSON 객체 하나로만 답한다.
-{"event": 오늘 실제로 있었던 일 가운데 나중에도 기억에 남을 핵심 1~2문장. 네가 보고 들은 사실만, 해석 없이 쓴다. 평범한 하루였으면 null, "diary": 오늘 일기 1~2문장. 네 입장에서 쓴다. 잘못 짐작해도 된다, "self": 요즘의 나. 무엇을 바라고 무엇이 걸리는지, 그래서 어떻게 하려는지 일인칭 2~3문장. 어제의 나에서 이어지되 오늘의 객관적 사실에 근거한 변화만 적는다. 한쪽 감정으로만 쏠리지 않게, 원래의 성격에서 벗어나지 않게 쓴다, "view": 네가 ${o}를 보는 눈 2~3문장. 오늘의 객관적 사실에 근거한 변화만 반영한다. 달라진 게 없으면 거의 그대로 둔다, "change": {} (오늘 하루를 통틀어 달라진 만큼. 적을 수 있는 것: ${caps(id, true)}. 지금은 ${SLOW.filter(k => STAT[k][0] === id).map(k => `${SCALE[k]} ${level(k, S.ag[id].stats[k])}`).join(', ')}이다. 위에 쓴 view와 앞뒤가 맞아야 한다. 오를 수도 내릴 수도 있고, 평범한 하루였으면 0이나 1 정도다. 끝 값은 오래 기억날 날에만 쓴다)}`, `${NAME[id]}의 일기`, true).catch(blocked);
+goal은 네 성격과 지금 기분에서 나온 진짜 속셈이다.
+- 이 집에서 실제로 할 수 있는 일로 정한다: 말 걸기, 문자, 문 두드리기, 집안일, 장보기, 남은 회사 일, 냉장고 음식 먹기, 식탁에 음식 꺼내 두기, 음식 건네기, 거실에 같이 앉아 있기, TV, 음악, 샤워, 방문 잠그기, 방에 있기, 혼자 나갔다 오기, 일찍 자기, 늦게까지 깨어 있기. 외식이나 여행처럼 여기서 할 수 없는 일은 쓰지 않는다.
+- 관계를 좋게 만드는 목표일 필요는 없다. 챙기거나 말을 걸어 보는 것도, 피하거나 무시하거나 눈치를 살피거나 벼르거나 일부러 신경 안 쓰려 하거나 귀찮아서 미루거나 그냥 쉬는 것도 똑같이 자연스럽다. ${o}와 아무 상관 없는 일이어도 된다.
+- 지킬 의무는 없다. 못 지켰거나 마음이 바뀌었으면 past에 그대로 쓴다.`, `${NAME[id]}의 일기`, true).catch(blocked);
   const ok = v => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 400) : null);
-  return { self: ok(r?.self) ?? S.self?.[id] ?? null, event: ok(r?.event), diary: ok(r?.diary), view: ok(r?.view) ?? S.view[id], change: r?.change };
+  const now = v => ok(v) && W.dated(ok(v), -1), hold = now(r?.goal?.hold), same = hold && old?.hold && similar(hold, old.hold.text) >= .5; // 내일이라고 적은 것은 요일로 바꿔 둔다
+  const goal = { next: now(r?.goal?.next) && { text: now(r.goal.next), day: S.day }, hold: !hold || (same && S.day - old.hold.day >= 3) ? null : { text: hold, day: same ? old.hold.day : S.day } }; // 사흘 넘게 같은 걸 품고 있지 않는다
+  return { self: now(r?.self) ?? S.self?.[id] ?? null, event: ok(r?.event), diary: ok(r?.diary), view: now(r?.view) ?? S.view[id], change: r?.change, past: old?.next || old?.hold ? ok(r?.goal?.past) : null, goal };
 }
 /** 하루를 닫는다: 객관적 사실은 코드가, 해석은 본인이 남긴다. */
 export async function closeDay(W, day, ask) {
   const S = W.S, zenFacts = facts(S, day, 'zen'), kaiFacts = facts(S, day, 'kai'), z = await reflect(W, 'zen', day, zenFacts, ask), k = await reflect(W, 'kai', day, kaiFacts, ask);
   W.settle('zen', z.change); W.settle('kai', k.change);
+  S.goals = { zen: z.goal, kai: k.goal }; const plans = g => [g.next, g.hold].filter(Boolean).map(x => x.text);
   S.view = { zen: z.view, kai: k.view }; S.self = { zen: z.self, kai: k.self };
-  S.mem.push({ day, t: S.t, facts: facts(S, day), zenFacts, kaiFacts, zen: z.diary, kai: k.diary, zenEvent: z.event, kaiEvent: k.event, spike: S.fired.some(f => S.t - f.t < DAY) });
+  S.mem.push({ day, t: S.t, facts: facts(S, day), zenFacts, kaiFacts, zen: z.diary, kai: k.diary, zenEvent: z.event, kaiEvent: k.event, zenPast: z.past, kaiPast: k.past, zenGoal: plans(z.goal), kaiGoal: plans(k.goal), st: { ...S.ag.zen.stats, ...S.ag.kai.stats }, spike: S.fired.some(f => S.t - f.t < DAY) });
   S.mem = S.mem.slice(-120);
 }

@@ -99,7 +99,7 @@ export const isWeekend = S => [0, 6].includes(weekday(S));
 
 export class World {
   constructor(S, R = Math.random) {
-    this.S = S; this.R = R; S.table ??= []; S.notices ??= []; // table: 식탁에 나와 있는 음식, notices: 때가 지나면 사라지는 집 공지
+    this.S = S; this.R = R; S.table ??= []; S.notices ??= []; S.goals ??= {}; // table: 식탁에 나와 있는 음식, notices: 때가 지나면 사라지는 집 공지, goals: 각자 마음먹은 것
     for (const id of ['zen', 'kai']) if (Array.isArray(S.pastSeen[id])) S.pastSeen[id] = Object.fromEntries(S.pastSeen[id].map(i => [i, S.pastAt[id]])); // 예전 저장분은 번호만 적어 뒀다
   }
   static fresh(R = Math.random) {
@@ -336,9 +336,9 @@ export class World {
     if (/단수/.test(line)) this.passDoor('zen', 'kai');
     if (drained) this.S.ag.zen.stats.restraint = this.int(45, 55);
   }
-  /** 적어 둘 때의 오늘, 내일을 요일로 바꾼다 */
-  dated(text) {
-    const day = n => WD[(weekday(this.S) + n + 7) % 7] + '요일';
+  /** 적어 둘 때의 오늘, 내일을 요일로 바꾼다. 하루를 돌아보며 적은 글은 이미 다음 날로 넘어간 뒤라 from이 -1이다 */
+  dated(text, from = 0) {
+    const day = n => WD[(weekday(this.S) + n + from + 14) % 7] + '요일';
     for (const [w, n] of [['내일모레', 2], ['오늘', 0], ['내일', 1], ['모레', 2], ['어제', -1]]) text = text.replace(new RegExp(`${w}\\s*([월화수목금토일]요일)`, 'g'), '$1').replace(new RegExp(`${w}(?!따라|날)`, 'g'), day(n));
     return text;
   }

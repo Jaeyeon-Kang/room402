@@ -54,9 +54,9 @@ const due = () => (st.turn || st.close || !st.t ? 0 : st.at + pace(Math.min(W.S.
 let saved = Date.now();
 function flush(end) {
   if (!keep && !turns) return; // 새 세계는 첫 장면이 나온 뒤에야 옛 기록을 대신한다. 한도가 차기 전에는 옛 기록을 그대로 둔다
-  for (const m of live.mem) Object.assign(m, (({ facts, zen, kai, zenEvent, kaiEvent }) => ({ facts, zen, kai, zenEvent, kaiEvent }))(W.S.mem.find(x => x.day === m.day) ?? m));
+  for (const m of live.mem) Object.assign(m, (({ facts, zen, kai, zenEvent, kaiEvent, zenPast, kaiPast, zenGoal, kaiGoal, st }) => ({ facts, zen, kai, zenEvent, kaiEvent, zenPast, kaiPast, zenGoal, kaiGoal, st }))(W.S.mem.find(x => x.day === m.day) ?? m));
   live.f = live.f.filter(f => f[0] > Date.now() - 14 * 60 * MIN).slice(-900); live.mem = live.mem.slice(-90); live.calls = live.calls.slice(-80); live.updated = Date.now(); live.rest = error === 'budget' ? (pay() >= CAP ? Date.parse(today()) + 900 * MIN : 0) : error === 'daily' && llm.resetAt ? llm.resetAt() : error ? Date.now() + 10 * MIN : 0; live.why = live.rest ? error : null; live.spend = { ...spend, cap: CAP }; st.spend = spend; delete live.until; delete live.next; // 막혔으면 10분 뒤에나 다시 깨우게 한다
-  live.mind = Object.fromEntries(['zen', 'kai'].map(id => [id, { self: W.S.self?.[id], view: W.S.view[id] }]));
+  live.mind = Object.fromEntries(['zen', 'kai'].map(id => [id, { self: W.S.self?.[id], view: W.S.view[id], goal: [W.S.goals[id]?.next?.text, W.S.goals[id]?.hold?.text].filter(Boolean) }]));
   st.S = W.S; st.rest = Object.fromEntries(Object.entries(llm.rest ?? {}).filter(([, t]) => t > Date.now() + 5 * MIN)); write('state', st); write('live', live); write('talk', talk.slice(-6000));
   if (end) { const from = log.at(-1)?.[0] ?? 0; for (const e of W.S.log) { const row = e.n > from && logRow(e); if (row) log.push(row); } write('log', log.slice(-12000)); }
   if (process.env.SAVE) execFileSync('bash', ['live/save.sh'], { stdio: 'inherit' }); saved = Date.now();

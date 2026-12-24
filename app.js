@@ -31,7 +31,7 @@ const loadLog = async () => { if (holed()) { const d = await get('log'); if (Arr
 const rows = () => { const last = log?.at(-1)?.[0] ?? 0; return [...(log ?? []).map(x => x.slice(1)), ...(data?.f ?? []).map(f => f[1]).filter(e => e.n > last).map(logRow).filter(Boolean).map(x => x.slice(1))]; };
 async function save() {
   await loadLog();
-  const file = new File([logText(rows())], '402호 로그.txt', { type: 'text/plain' });
+  const file = new File([logText(rows(), data?.mem)], '402호 로그.txt', { type: 'text/plain' });
   if (navigator.canShare?.({ files: [file] })) return navigator.share({ files: [file] }).catch(() => {});
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5e3);
 }
@@ -39,7 +39,7 @@ async function save() {
 async function copy(b, text) { const was = b.textContent; try { await navigator.clipboard.write([new ClipboardItem({ 'text/plain': Promise.resolve(text).then(t => new Blob([t], { type: 'text/plain' })) })]); b.textContent = '복사했어요'; } catch { b.textContent = '복사하지 못했어요'; } setTimeout(() => { b.textContent = was; }, 2000); }
 function show(t, how) {
   if (t === 'talk') drawTalk(talk.map(x => x.slice(1)), how);
-  if (t === 'text') { drawLog(rows(), how); if (holed()) loadLog().then(() => drawLog(rows(), how)); }
+  if (t === 'text') { drawLog(rows(), data?.mem, how); if (holed()) loadLog().then(() => drawLog(rows(), data?.mem, how)); }
   if (t === 'diary') drawDiary((data?.mem ?? []).filter(m => m.at <= Date.now()), data?.mind);
   if (t === 'more') drawCalls(data?.calls ?? [], data ? `마지막으로 진행된 때: ${ago(Date.now() - data.updated) || '방금'}${data.spend ? `<br>오늘 쓴 돈: 약 ${data.spend.usd.toFixed(2)}달러 (하루에 ${data.spend.cap}달러까지)<br>지금까지 쓴 돈: 약 ${data.spend.all.toFixed(2)}달러` : ''}` : '');
 }
@@ -69,7 +69,7 @@ $('secret').checked = store.get('room402.thoughts') !== 'off'; thoughts();
 $('secret').onchange = () => { thoughts(); clearScenes(); at = 0; catchUp(); store.set('room402.thoughts', $('secret').checked ? 'on' : 'off'); };
 $('copy').onclick = e => copy(e.currentTarget, callsText(data?.calls ?? []));
 $('talk').onclick = e => { if ('older' in e.target.dataset) show('talk', 'older'); };
-$('oldlog').onclick = () => show('text', 'older'); $('savelog').onclick = save; $('copylog').onclick = e => copy(e.currentTarget, loadLog().then(() => logText(rows())));
+$('oldlog').onclick = () => show('text', 'older'); $('savelog').onclick = save; $('copylog').onclick = e => copy(e.currentTarget, loadLog().then(() => logText(rows(), data?.mem)));
 
 setTab('now'); whenTab(t => show(t, 'open')); drawWorld(World.fresh(() => 0).S); catchUp();
 refresh().then(() => { wake(); toEnd($('now')); if (tab !== 'now') show(tab, 'open'); });
