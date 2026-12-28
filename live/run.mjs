@@ -9,8 +9,7 @@ import { closeDay, decide } from '../agent.js';
 const { LLM_PROVIDER, LLM_MODELS, LLM_SAFETY } = process.env, llm = await import(`../${LLM_PROVIDER || 'gemini'}.js`), safety = LLM_SAFETY ? JSON.parse(LLM_SAFETY) : undefined;
 
 const DIR = process.env.LIVE_DIR ?? 'data', KEY = (process.env.LLM_API_KEY || process.env.GEMINI_API_KEY)?.trim();
-const WORLD = 12;              // 올리면 첫날부터 새로 시작한다
-const TRY = 3;                 // 이야기 속 이날만 모든 판단을 3.8 Flash에게 맡겨 본다
+const WORLD = 13;              // 올리면 첫날부터 새로 시작한다
 const MIN = 60e3;
 const WATCH = !!process.env.WATCH; // 누가 보고 있어서 깨운 실행
 const LIMIT = (WATCH ? 5 : 16) * MIN; // 한 번 실행하는 최대 시간. 보고 있으면 화면이 끝나기 전에 다음 실행을 부른다
@@ -65,7 +64,7 @@ try {
   Object.assign(llm.rest ?? {}, st.rest); Object.assign(llm.kept ?? {}, st.kept);
   const list = LLM_MODELS ? LLM_MODELS.split(',').map(m => m.trim()) : await llm.models(KEY); if (!list.length) throw { code: 'no_model' };
   const small = list.filter(m => llm.light?.(m)), main = list.filter(m => !small.includes(m)); // 큰 모델은 중요한 순간에만 쓴다. 일기는 오래 남으므로 다른 모델에게 맡기지 않고 풀릴 때까지 기다린다
-  const pickList = how => (!small.length || !main.length ? list : W.S.day === TRY && main[1] ? main.toReversed() : how === 'diary' ? main.slice(0, 1) : how ? list : small);
+  const pickList = how => (!small.length || !main.length ? list : how === 'diary' ? main.slice(0, 1) : how ? list : small);
   const ask = (p, what, how) => { if (pay() >= (WATCH ? CAP : IDLE)) throw { code: 'budget', msg: `오늘 ${spend.usd.toFixed(3)}달러` }; return llm.ask({ key: KEY, list: pickList(how), safety }, p, { hold: WATCH, alive: () => Date.now() - began < LIMIT + 2 * MIN, onLog: c => { pay(c.usd); used.put += c.put ?? 0; used.hit += c.hit ?? 0; live.calls.push({ ...c, what }); if (!c.ok) say(`실패 ${c.code} ${c.status ?? ''} ${c.model} ${c.msg ?? ''}`); }, onWait: s => say(`모두 붐벼서 ${s}초 기다림`) }); };
   while (Date.now() - began < LIMIT) {
     // 부탁이 실패하면 그 순간을 지어내지 않고, 다음 실행 때 같은 순간부터 다시 묻는다
