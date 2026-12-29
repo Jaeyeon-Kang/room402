@@ -2,7 +2,7 @@
 // 결과(state.json, live.json, talk.json)는 live 브랜치에 저장되고, 사이트는 있는 그대로 바로 보여 준다.
 import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { logRow, World } from '../engine.js';
+import { logRow, TODO, World } from '../engine.js';
 import { closeDay, decide } from '../agent.js';
 
 // AI 갈아 끼우기: LLM_PROVIDER(연결 파일 이름), LLM_MODELS(쉼표로 구분한 모델 순서), LLM_SAFETY(안전 필터 설정 JSON). 비워 두면 Gemini 기본값
@@ -21,7 +21,7 @@ const write = (f, v) => fs.writeFileSync(`${DIR}/${f}.json`, JSON.stringify(v));
 /** 화면에 필요한 것만 남긴다 */
 const pick = ({ n, day, t, who, loc, type, text, line, gesture, thought, memo, past, hint }) => ({ n, day, t, who, loc, type, text, line, gesture, thought, memo, past, hint: who === 'kai' ? hint : undefined });
 const snap = S => ({
-  zen: [S.ag.zen.loc, +S.ag.zen.asleep, +!!S.ag.zen.out?.work], kai: [S.ag.kai.loc, +S.ag.kai.asleep, +!!S.ag.kai.out?.work],
+  ...Object.fromEntries(['zen', 'kai'].map(id => { const a = S.ag[id]; return [id, [a.loc, +a.asleep, +!!a.out?.work, +!!a.door]]; })),
   light: Object.keys(S.rooms).filter(r => S.rooms[r].light), lock: Object.keys(S.rooms).filter(r => S.rooms[r].locked), tv: +S.tv, wash: +!!S.washer, w: S.weather, trip: S.trip?.where, st: { ...S.ag.zen.stats, ...S.ag.kai.stats },
 });
 /** 이야기 속 시간이 실제로 얼마나 걸리는가. 같이 있을 때 오가는 말은 실제와 같은 속도, 조용한 시간은 절반, 둘 다 없거나 자면 건너뛴다. */
@@ -44,6 +44,16 @@ if (st.at > began) { for (const x of [...live.f, ...talk]) x[0] = Math.min(x[0],
 if (st.at) st.at = Math.max(st.at, WATCH ? began : began - 12 * 60 * MIN); // 반나절 넘게 못 깨어났으면 그 앞은 건너뛴다
 /** 다음 순간이 실제로 언제 오는가 */
 const due = () => (st.turn || st.close || !st.t ? 0 : st.at + pace(Math.min(W.S.ag.zen.wake, W.S.ag.kai.wake, W.due()[0]) - st.t, st.how));
+/** 사람이 누른 사건을 누른 차례대로 가져온다(.github/workflows/event.yml의 실행 목록). st.event: 어디까지 가져왔는지 */
+st.event ??= old?.event ?? 0; let looked = 0;
+async function gather() {
+  const { GITHUB_REPOSITORY: repo, GITHUB_TOKEN: token, GITHUB_API_URL: api } = process.env; if (!repo || !token || Date.now() - looked < 10e3) return; looked = Date.now();
+  const r = await fetch(`${api}/repos/${repo}/actions/workflows/event.yml/runs?per_page=30`, { headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(5e3) }).then(r => (r.ok ? r.json() : null)).catch(() => null);
+  for (const { id, display_title: t } of (r?.workflow_runs ?? []).filter(x => x.id > st.event).reverse()) {
+    const k = t.split('|')[0].trim(), text = t.slice(t.indexOf('|') + 1).replace(/\s+/g, ' ').trim().slice(0, 80); st.event = id;
+    if (TODO.includes(k) && (k !== 'say' || text)) { W.S.todo.push(k === 'say' ? { k, text } : { k }); say(`사건: ${k}`); }
+  }
+}
 let saved = Date.now();
 function flush(end) {
   if (!keep && !turns) return; // 새 세계는 첫 장면이 나온 뒤에야 옛 기록을 대신한다. 한도가 차기 전에는 옛 기록을 그대로 둔다
@@ -75,7 +85,7 @@ try {
         if (!WATCH) { say('지금까지 따라잡음'); break; }
         flush(); await new Promise(r => setTimeout(r, wait)); continue;
       }
-      const day = W.S.day; st.turn = W.advance(); if (!st.turn) { st.close = day; continue; }
+      await gather(); const day = W.S.day; st.turn = W.advance(); if (!st.turn) { st.close = day; continue; }
     }
     const turn = await decide(W, st.turn, ask); W.resolve(st.turn, turn); st.turn = null; st.how = mode(W); turns++;
     if (live.f.length) live.f.at(-1)[2] = snap(W.S);

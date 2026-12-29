@@ -1,16 +1,17 @@
 // 402호 집 그림. 위에서 내려다본 평면도를 SVG로 그린다.
 export const W = 760, H = 470;
 export const ROOMS = { kai: [114, 22, 192, 178], zen: [316, 22, 192, 178], bath: [518, 22, 220, 178], entrance: [114, 210, 112, 238], kitchen: [236, 210, 172, 238], living: [408, 210, 330, 238] };
-export const SPOT = { kai: [[222, 122], [274, 122]], zen: [[350, 122], [404, 122]], bath: [[574, 128], [640, 128]], entrance: [[170, 272], [170, 326]], kitchen: [[276, 362], [344, 362]], living: [[556, 300], [636, 352]], out: [[50, 250], [50, 318]] };
+export const SPOT = { kai: [[222, 122], [274, 122]], zen: [[350, 122], [404, 122]], bath: [[574, 128], [640, 128]], entrance: [[170, 272], [170, 326]], door: [[66, 390], [66, 390]], kitchen: [[276, 362], [344, 362]], living: [[556, 300], [636, 352]], out: [[60, 232], [60, 300]] };
 // 잠들면 침대(거실이면 소파) 위로 옮긴다
 export const BED = { zen: [464, 88], kai: [158, 88], living: [482, 330] };
-export const LABEL = { kai: [124, 190], zen: [326, 190], bath: [528, 190], entrance: [124, 234], kitchen: [246, 234], living: [420, 234], out: [14, 40] };
+export const LABEL = { kai: [124, 190], zen: [326, 190], bath: [528, 190], entrance: [124, 234], kitchen: [246, 234], living: [420, 234], out: [12, 44] };
 const box = (x, y, w, h, r, fill, more = '') => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}" ${more}/>`;
 const dot = (x, y, r, fill, more = '') => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" ${more}/>`;
 // 가구: 같은 모양의 그림자를 오른쪽 아래에 깐다
 const item = (x, y, w, h, r, fill, inside = '') => box(x + 3, y + 5, w, h, r, '#3b2a4a', 'opacity=".16"') + box(x, y, w, h, r, fill) + inside;
 const round = (x, y, r, fill, inside = '') => dot(x + 3, y + 5, r, '#3b2a4a', 'opacity=".16"') + dot(x, y, r, fill) + inside;
 const plant = (x, y, r) => round(x, y, r * .62, '#c98b62') + [0, 60, 120, 180, 240, 300].map(a => `<ellipse cx="${x}" cy="${y - r * .55}" rx="${r * .3}" ry="${r * .56}" fill="${a % 120 ? '#5fa777' : '#7cbf8c'}" transform="rotate(${a} ${x} ${y})"/>`).join('');
+const car = (x, y, c, light) => item(x, y, 30, 58, 9, c) + box(x + 4, y + 15, 22, 11, 3, '#3d4a63') + box(x + 4, y + 42, 22, 8, 3, '#3d4a63') + box(x + 5, y + 27, 20, 14, 2, light) + [x + 3, x + 21].map(a => box(a, y + 1, 6, 4, 2, '#fff3b8')).join('');
 const tree = (x, y, r) => dot(x + 4, y + 7, r, '#3b2a4a', 'opacity=".13"') + dot(x, y, r, '#6fb583') + dot(x - r * .25, y - r * .28, r * .62, '#8bcb99') + dot(x - r * .4, y - r * .42, r * .26, '#a9dcb1');
 const bed = (x, y, main, light) => item(x, y, 72, 108, 9, '#b98a5e') + box(x + 4, y + 4, 64, 100, 7, '#fff') + box(x + 13, y + 9, 46, 22, 8, '#eef0f7') + box(x + 4, y + 40, 64, 64, 7, main) + box(x + 4, y + 40, 64, 13, 6, light);
 const chair = (x, y, c) => round(x, y, 14, c) + dot(x, y, 8, '#ffffff', 'opacity=".25"');
@@ -23,8 +24,10 @@ export const ART = `<defs>
 <pattern id="tile2" width="28" height="28" patternUnits="userSpaceOnUse"><rect width="28" height="28" fill="#f3e9dc"/><path d="M0 .6H28M.6 0V28" stroke="#e2d3c0" stroke-width="1.3"/></pattern>
 <pattern id="stone" width="28" height="22" patternUnits="userSpaceOnUse"><rect width="28" height="22" fill="#cbc4c9"/><path d="M0 .6H28M.6 0V22" stroke="#b7aeb6" stroke-width="1.3"/></pattern>
 <radialGradient id="lamp"><stop offset="0" stop-color="#ffe9a3" stop-opacity=".75"/><stop offset="1" stop-color="#ffcf5c" stop-opacity=".18"/></radialGradient><linearGradient id="screen"><stop offset="0" stop-color="#8fd0ff" stop-opacity="0"/><stop offset="1" stop-color="#8fd0ff"/></linearGradient></defs>
-${tree(30, 110, 27)}${tree(74, 158, 18)}${tree(26, 428, 24)}
-${[8, 40, 72].map(x => box(x, 378, 26, 24, 6, '#fff', 'opacity=".55"')).join('')}
+<clipPath id="town"><rect x="0" y="12" width="112" height="446" rx="14"/></clipPath><g clip-path="url(#town)">${box(0, 12, 112, 446, 0, '#e4ded8')}${box(0, 12, 42, 446, 0, '#7d8394')}${box(42, 12, 5, 446, 0, '#f7f4f0')}
+${[...Array(12)].map((_, i) => `<path d="M47 ${30 + i * 38}H112" stroke="#cdc5be" stroke-width="1.6"/>`).join('')}${[62, 100, 138, 176, 214, 252, 290, 328, 436].map(y => box(-3, y, 6, 22, 1, '#fff')).join('')}
+${[4, 14, 24, 34].map(x => box(x, 364, 6, 52, 1, '#fff')).join('')}${box(47, 366, 58, 48, 0, '#f4d9b8')}
+${car(7, 150, '#e2694f', '#ee8a73')}${box(66, 84, 34, 34, 4, '#b7a48e')}${tree(83, 101, 21)}<rect class="dark" id="k-out" x="0" y="12" width="112" height="446" fill="#231d4d" opacity="0"/></g>
 ${box(108, 22, 646, 446, 16, '#3b2a4a', 'opacity=".18"')}${box(104, 12, 644, 446, 14, '#fffaf3')}
 ${box(114, 22, 192, 178, 4, 'url(#wood2)')}${box(316, 22, 192, 178, 4, 'url(#wood)')}${box(518, 22, 220, 178, 4, 'url(#tile)')}${box(114, 210, 112, 238, 4, 'url(#wood)')}${box(236, 210, 172, 238, 4, 'url(#tile2)')}${box(408, 210, 330, 238, 4, 'url(#wood)')}${box(114, 356, 112, 92, 4, 'url(#stone)')}${box(114, 352, 112, 6, 0, '#b98a5e')}
 ${[[114, 22, 192], [316, 22, 192], [518, 22, 220], [114, 210, 112], [236, 210, 502]].map(([x, y, w]) => box(x, y, w, 7, 0, '#3b2a4a', 'opacity=".12"')).join('')}

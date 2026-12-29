@@ -11,7 +11,7 @@ let data = null, talk = [], at = 0, said = 0, lost = false;
 
 const world = (ev, s) => ({
   day: ev.day, t: ev.t, weather: s.w, tv: s.tv, washer: s.wash, rooms: Object.fromEntries(Object.keys(ROOM).filter(r => r !== 'out').map(r => [r, { light: s.light.includes(r), locked: s.lock.includes(r) }])),
-  ag: Object.fromEntries(['zen', 'kai'].map(id => [id, { loc: s[id][0], asleep: !!s[id][1], out: { work: !!s[id][2], at: s.trip }, stats: s.st }])),
+  ag: Object.fromEntries(['zen', 'kai'].map(id => [id, { loc: s[id][0], asleep: !!s[id][1], out: { work: !!s[id][2], at: s.trip }, door: !!s[id][3], stats: s.st }])),
 });
 const ago = ms => { const m = Math.floor(ms / 60e3); return m < 1 ? '' : m < 60 ? `${m}분 전` : `${Math.floor(m / 60)}시간 ${m % 60 ? `${m % 60}분 ` : ''}전`; };
 /** 지금까지 일어난 장면을 모두 보여 준다. 오래 비웠다 돌아와도 한 번에 따라잡는다. */
@@ -73,6 +73,15 @@ async function wake() {
   const r = await fetch(`api/wake${away ? '?away=1' : ''}`, { method: 'POST' }).then(r => r.json()).catch(() => null);
   waking = ['waking', 'awake'].includes(r?.state); catchUp();
 }
+
+/** 사건 일으키기. 누른 것은 서버에 쌓이고, 402호가 다음 순간에 꺼내 일으킨다 */
+async function cause(event, text) {
+  const all = $('cause').querySelectorAll('button'), note = $('caused'); all.forEach(b => { b.disabled = true; }); note.textContent = '보내는 중이에요.';
+  const r = await fetch('api/event', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ event, text }) }).then(r => r.json()).catch(() => null);
+  all.forEach(b => { b.disabled = false; }); note.textContent = !r?.ok ? '보내지 못했어요. 다시 눌러 주세요.' : paused ? '넣어 뒀어요. 위쪽의 ▶를 누르면 일어나요.' : '넣었어요. 다음 장면에 일어나요.'; return !!r?.ok;
+}
+$('cause').onclick = e => { const b = e.target.closest('[data-e]'); if (b) cause(b.dataset.e); };
+$('cause').onsubmit = async e => { e.preventDefault(); const el = $('happen'), text = el.value.trim(); if (text && await cause('say', text)) el.value = ''; };
 
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
 const thoughts = () => document.body.classList.toggle('mute', !$('secret').checked);

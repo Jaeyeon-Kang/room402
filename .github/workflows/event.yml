@@ -1,0 +1,25 @@
+# 사건 일으키기. 여기서는 아무것도 돌리지 않고 무엇을 눌렀는지만 남긴다. 돌고 있는 402호(live/run.mjs)가 이 목록을 읽어 다음 순간에 넣는다.
+# 그래서 402호가 돌고 있을 때 눌러도, 일시정지 중에 눌러도 사라지지 않고 누른 차례대로 일어난다.
+name: 사건 일으키기
+run-name: ${{ inputs.event }} | ${{ inputs.text }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      event:
+        description: 일으킬 일
+        required: true
+        type: choice
+        options: [water, blackout, sick-zen, sick-kai, lock, trouble, storm, mentor, say]
+      text:
+        description: say를 골랐을 때 일어날 일 한 줄
+        required: false
+
+permissions: {}
+
+jobs:
+  note:
+    if: false
+    runs-on: ubuntu-latest
+    steps:
+      - run: 'true'

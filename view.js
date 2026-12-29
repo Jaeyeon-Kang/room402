@@ -22,7 +22,7 @@ export function drawWorld(S, was) {
   const h = new Date(S.t).getUTCHours(), night = h < 5 || h >= 19, wet = /비|폭우/.test(S.weather), storm = S.weather === '폭우';
   $('clock').innerHTML = `<b>${S.day}일째 ${dayName(S.t)}</b><span>${clock(S.t)} ${SKYICON[S.weather] ?? ''} ${esc(S.weather)}</span>`;
   $('sky').style.backgroundColor = !wet ? SKY(h) : night ? (storm ? '#2b2d40' : '#3b3d55') : storm ? '#8596a5' : '#a9bccb'; $('sky').classList.toggle('storm', storm);
-  $('n-out').textContent = '밖';
+  $('n-out').textContent = '집 밖'; $('k-out').setAttribute('opacity', night ? .4 : wet ? .16 : 0);
   for (const [k, r] of Object.entries(S.rooms)) {
     $('n-' + k).textContent = ROOM[k][0] + (r.locked ? ' 🔒' : '');
     $('k-' + k).setAttribute('opacity', r.light ? 0 : night ? .55 : wet ? .16 : 0); $('l-' + k).setAttribute('opacity', r.light ? 1 : 0);
@@ -30,10 +30,10 @@ export function drawWorld(S, was) {
   }
   $('tv').style.fill = S.tv ? '#8fd0ff' : '#3d3a4e'; $('glow').setAttribute('opacity', S.tv ? .75 : 0); $('wash').style.fill = S.washer ? '#5bb8e8' : '#8b97ab';
   for (const [id, el, i] of [['zen', $('tz'), 0], ['kai', $('tk'), 1]]) {
-    const a = S.ag[id], [x, y] = a.asleep ? BED[a.loc] ?? SPOT[a.loc][i] : SPOT[a.loc][i];
+    const a = S.ag[id], [x, y] = a.asleep ? BED[a.loc] ?? SPOT[a.loc][i] : SPOT[a.door ? 'door' : a.loc][i];
     el.style.left = x / W * 100 + '%'; el.style.top = y / H * 100 + '%'; el.classList.toggle('zz', a.asleep);
   }
-  $('where').innerHTML = ['zen', 'kai'].map(id => { const a = S.ag[id]; return `<p><b>${ICON[id]} ${NAME[id]}</b> ${a.loc === 'out' ? (a.out?.work ? '회사' : a.out?.at ? esc(a.out.at) : '외출 중') : a.asleep ? '자는 중' : a.loc === id ? '자기 방' : ROOM[a.loc][0]}</p>`; }).join('') + '<svg viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1.5 6 6.5l5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+  $('where').innerHTML = ['zen', 'kai'].map(id => { const a = S.ag[id]; return `<p><b>${ICON[id]} ${NAME[id]}</b> ${a.door ? '현관문 앞' : a.loc === 'out' ? (a.out?.work ? '회사' : a.out?.at ? esc(a.out.at) : '외출 중') : a.asleep ? '자는 중' : a.loc === id ? '자기 방' : ROOM[a.loc][0]}</p>`; }).join('') + '<svg viewBox="0 0 12 8" aria-hidden="true"><path d="M1 1.5 6 6.5l5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
   for (const k of Object.keys(STAT)) { const v = S.ag[STAT[k][0]].stats[k]; const d = was ? v - was[k] : 0; $('b-' + k).style.width = v + '%'; $('b-' + k).classList.toggle('risky', !!RISKY[k]?.(v)); $('v-' + k).textContent = v; $('e-' + k).textContent = d ? (d > 0 ? '+' : '−') + Math.abs(d) : ''; }
 }
 // 좁은 화면: 집 그림을 손가락을 따라 스르륵 접고 편다. 손잡이를 눌러도 된다
